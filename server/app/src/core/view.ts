@@ -316,7 +316,7 @@ export function isLost(shown: Pick<Shown, "byId" | "projects">, wait: Wait): boo
 export function hasWords(item: Item, words: string): boolean {
   const asked = words.toLowerCase().split(/\s+/).filter(Boolean);
   const number = asked.length === 1 ? Number(asked[0]!.replace(/^#/, "")) : Number.NaN;
-  if (asked.length === 1 && item.key?.toLowerCase() === asked[0]) return true;
+  if (asked.length === 1 && [item.key, ...(item.former_keys ?? [])].some((key) => key?.toLowerCase() === asked[0])) return true;
   if (item.number === number || item.number_there === number || item.former_numbers?.includes(number)) return true;
   const title = item.title.toLowerCase();
   return asked.every((word) => title.includes(word));
@@ -357,29 +357,34 @@ function valuesOf(shown: Shown, item: Item, by: Many): string[] {
   if (by === "list") return [item.list];
   if (by === "tag") return [...new Set(item.tags)];
   if (by === "roadmap") return [above(shown, item)?.id ?? NONE];
-  if (by === "board") return [trelloBoardOf(item) || NONE];
+  if (by === "board") return [item.board_there || NONE];
   const people = [item.assignee_id, ...(item.assignee_may_be ?? [])].filter((id) => id !== undefined);
   return people.length > 0 ? [...new Set(people)] : item.assignee ? [] : [NOBODY];
 }
 
-/** The Trello board that its card is on. Work with a key is from a space of Jira, and a team has one of these at most. */
-const trelloBoardOf = ({ board_there, key }: Item): string | undefined => (key ? undefined : board_there);
 
 const ofBoards = new WeakMap<object, string[]>();
-/** The boards on Trello that work here is from, those with the most first: also one that was let go of, whose work stays. */
+/** The boards on Trello and the spaces of Jira that work here is from, those with the most first: also one that was let go of, whose work stays. */
 export function boardsThere(shown: Pick<Shown, "items">): string[] {
   const had = ofBoards.get(shown.items);
   if (had) return had;
   const counts = new Map<string, number>();
   for (const item of shown.items) {
-    const name = item.kind ? undefined : trelloBoardOf(item);
+    const name = item.kind ? undefined : item.board_there;
     if (name) counts.set(name, (counts.get(name) ?? 0) + 1);
   }
   const names = [...counts].sort(([a, many], [b, more]) => more - many || a.localeCompare(b)).map(([name]) => name);
   ofBoards.set(shown.items, names);
   return names;
 }
-/** What the board can be filtered by: by the boards on Trello only where that tells one from another. */
+/** What one of them is called, and several: work with a key is from a space of Jira. */
+export function boardThere({ items }: Pick<Shown, "items">): { one: string; many: string } {
+  const from = items.filter(({ kind, board_there }) => !kind && board_there);
+  const keyed = from.filter(({ key }) => key).length;
+  if (keyed === 0) return { one: "Trello board", many: "Trello boards" };
+  return keyed === from.length ? { one: "Jira space", many: "Jira spaces" } : { one: "Board or space", many: "Boards and spaces" };
+}
+/** What the board can be filtered by: by what it is from only where that tells one from another. */
 export const filtersOf = (shown: Pick<Shown, "items">, view: View): Many[] => MANY.filter((by) => by !== "board" || !!view.board || boardsThere(shown).length > 1);
 
 /** The values of one filter that are chosen, a person by who they are now. */
@@ -424,7 +429,7 @@ export function seenIn(shown: Shown, view: View): Item[] {
     if (view.urgent && !isUrgent(item)) return false;
     if (view.tag && !view.tag.some((tag) => item.tags.includes(tag))) return false;
     if (view.roadmap && !view.roadmap.includes(above(shown, item)?.id ?? NONE)) return false;
-    if (view.board && !view.board.includes(trelloBoardOf(item) || NONE)) return false;
+    if (view.board && !view.board.includes(item.board_there || NONE)) return false;
     if (people && !people.some((id) => (id === NOBODY ? !item.assignee && !item.assignee_id : isOf(item, id)))) return false;
     return view.words === undefined || hasWords(item, view.words);
   };

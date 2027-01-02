@@ -121,12 +121,20 @@ export function TrialSwitches({ people, nameOf, again }: { people: PeopleAnswer[
     title.current?.scrollIntoView({ block: "start" });
     title.current?.focus({ preventScroll: true });
   }, [isThere]);
-  /** The focus goes back to the button, or where it went with the last board, to the part of the switch that is pressed. */
+  /** The switch that the focus goes back to once the window is gone and the page has drawn what came of it. */
+  const back = useRef<Switch["name"]>(undefined);
   const closes = () => {
-    const row = `[data-trial="${stops?.name}"]`;
+    back.current = stops?.name;
     setStops(undefined);
-    requestAnimationFrame(() => (list.current?.querySelector<HTMLElement>(`${row} [data-stops]`) ?? list.current?.querySelector<HTMLElement>(`${row} [aria-pressed="true"]`))?.focus());
   };
+  // To the button, or where it went with the last board, to the part of the switch that is pressed.
+  useLayoutEffect(() => {
+    if (stops || !back.current) return;
+    const row = `[data-trial="${back.current}"]`;
+    back.current = undefined;
+    const to = (part: string) => list.current?.querySelector<HTMLElement>(`${row} ${part}`);
+    (to("[data-stops]") ?? to('[aria-pressed="true"]'))?.focus();
+  }, [stops]);
   const isYou = (id: string) => id === you;
   const youFirst = (a: string, b: string) => Number(isYou(b)) - Number(isYou(a));
   // Whom the server takes: somebody who is there by an account or a computer.

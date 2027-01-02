@@ -1,0 +1,584 @@
+{
+  "rule": "Work that is moved to another space of Jira says so, and which key it has there by now; it keeps the last twenty keys that it had, each once and without the one it has. One that had none gets its first without a word. A comment that is gone in Jira was deleted there or is for some only, and the line says both.",
+  "files": [
+    {
+      "path": "items/0000000000000001/000000001-1796083200000-00000001.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 1, \"at\": \"2026-12-01T00:00:00Z\", \"by\": \"Mira Lund, on Jira\", \"theirs\": {\"tool\": \"jira\", \"by\": \"m1\"}, \"set\": {\"number\": 41, \"title\": \"Check the timetable\", \"list\": \"todo\", \"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"board_id\": \"10001\", \"board\": \"Ferry app\", \"list\": \"To Do\", \"id\": \"10041\", \"number\": 41, \"stands\": \"open\", \"key\": \"FERRY-41\"}}}"
+    },
+    {
+      "path": "items/0000000000000001/000000002-1796086800000-00000002.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 2, \"at\": \"2026-12-01T01:00:00Z\", \"by\": \"Mira Lund, on Jira\", \"theirs\": {\"tool\": \"jira\", \"by\": \"m1\"}, \"set\": {\"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"board_id\": \"10002\", \"board\": \"Pier desk\", \"list\": \"To Do\", \"id\": \"10041\", \"number\": 41, \"stands\": \"open\", \"key\": \"PIER-7\"}}}"
+    },
+    {
+      "path": "items/0000000000000001/000000003-1796090400000-00000003.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 3, \"at\": \"2026-12-01T02:00:00Z\", \"by\": \"Mira Lund, on Jira\", \"theirs\": {\"tool\": \"jira\", \"by\": \"m1\"}, \"set\": {\"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"board_id\": \"10001\", \"board\": \"Ferry app\", \"list\": \"To Do\", \"id\": \"10041\", \"number\": 41, \"stands\": \"open\", \"key\": \"FERRY-90\"}}}"
+    },
+    {
+      "path": "items/0000000000000001/000000004-1796094000000-00000004.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 4, \"at\": \"2026-12-01T03:00:00Z\", \"by\": \"Mira Lund, on Jira\", \"theirs\": {\"tool\": \"jira\", \"by\": \"m1\"}, \"set\": {\"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"board_id\": \"10002\", \"board\": \"Pier desk\", \"list\": \"To Do\", \"id\": \"10041\", \"number\": 41, \"stands\": \"open\", \"key\": \"PIER-7\"}}}"
+    },
+    {
+      "path": "items/0000000000000001/000000005-1796097600000-00000005.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 5, \"at\": \"2026-12-01T04:00:00Z\", \"by\": \"Mira Lund, on Jira\", \"theirs\": {\"tool\": \"jira\", \"by\": \"m1\"}, \"set\": {\"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"board_id\": \"10002\", \"board\": \"Pier desk\", \"list\": \"To Do\", \"id\": \"10041\", \"number\": 41, \"stands\": \"moved\", \"key\": \"PIER-7\"}}}"
+    },
+    {
+      "path": "items/0000000000000002/000000001-1796101200000-00000006.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000002\", \"seq\": 1, \"at\": \"2026-12-01T05:00:00Z\", \"by\": \"Mira Lund, on Jira\", \"theirs\": {\"tool\": \"jira\", \"by\": \"m1\"}, \"set\": {\"number\": 42, \"title\": \"Say when the last ferry goes\", \"list\": \"todo\", \"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"board_id\": \"10001\", \"board\": \"Ferry app\", \"list\": \"To Do\", \"id\": \"10042\", \"number\": 41, \"stands\": \"open\"}}}"
+    },
+    {
+      "path": "items/0000000000000002/000000002-1796104800000-00000007.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000002\", \"seq\": 2, \"at\": \"2026-12-01T06:00:00Z\", \"by\": \"Mira Lund, on Jira\", \"theirs\": {\"tool\": \"jira\", \"by\": \"m1\"}, \"set\": {\"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"board_id\": \"10001\", \"board\": \"Ferry app\", \"list\": \"To Do\", \"id\": \"10042\", \"number\": 41, \"stands\": \"open\", \"key\": \"FERRY-42\"}}}"
+    },
+    {
+      "path": "items/0000000000000002/000000003-1796108400000-00000008.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000002\", \"seq\": 3, \"at\": \"2026-12-01T07:00:00Z\", \"by\": \"Mira Lund, on Jira\", \"theirs\": {\"tool\": \"jira\", \"by\": \"m1\", \"id\": \"c1\"}, \"comment\": \"At ten.\"}"
+    },
+    {
+      "path": "items/0000000000000002/000000004-1796112000000-00000009.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000002\", \"seq\": 4, \"at\": \"2026-12-01T08:00:00Z\", \"by\": \"Mira Lund, on Jira\", \"theirs\": {\"tool\": \"jira\", \"by\": \"m1\", \"id\": \"c1\", \"deleted\": true}}"
+    },
+    {
+      "path": "items/0000000000000003/000000001-1796115600000-0000000a.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000003\", \"seq\": 1, \"at\": \"2026-12-01T09:00:00Z\", \"by\": \"Mira Lund, on Jira\", \"theirs\": {\"tool\": \"jira\", \"by\": \"m1\"}, \"set\": {\"number\": 43, \"title\": \"Moved about\", \"list\": \"todo\", \"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"board_id\": \"10001\", \"board\": \"Ferry app\", \"list\": \"To Do\", \"id\": \"10043\", \"number\": 41, \"stands\": \"open\", \"key\": \"FERRY-1\"}}}"
+    },
+    {
+      "path": "items/0000000000000003/000000002-1796119200000-0000000b.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000003\", \"seq\": 2, \"at\": \"2026-12-01T10:00:00Z\", \"by\": \"Mira Lund, on Jira\", \"theirs\": {\"tool\": \"jira\", \"by\": \"m1\"}, \"set\": {\"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"board_id\": \"10001\", \"board\": \"Ferry app\", \"list\": \"To Do\", \"id\": \"10043\", \"number\": 41, \"stands\": \"open\", \"key\": \"FERRY-2\"}}}"
+    },
+    {
+      "path": "items/0000000000000003/000000003-1796122800000-0000000c.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000003\", \"seq\": 3, \"at\": \"2026-12-01T11:00:00Z\", \"by\": \"Mira Lund, on Jira\", \"theirs\": {\"tool\": \"jira\", \"by\": \"m1\"}, \"set\": {\"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"board_id\": \"10001\", \"board\": \"Ferry app\", \"list\": \"To Do\", \"id\": \"10043\", \"number\": 41, \"stands\": \"open\", \"key\": \"FERRY-3\"}}}"
+    },
+    {
+      "path": "items/0000000000000003/000000004-1796126400000-0000000d.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000003\", \"seq\": 4, \"at\": \"2026-12-01T12:00:00Z\", \"by\": \"Mira Lund, on Jira\", \"theirs\": {\"tool\": \"jira\", \"by\": \"m1\"}, \"set\": {\"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"board_id\": \"10001\", \"board\": \"Ferry app\", \"list\": \"To Do\", \"id\": \"10043\", \"number\": 41, \"stands\": \"open\", \"key\": \"FERRY-4\"}}}"
+    },
+    {
+      "path": "items/0000000000000003/000000005-1796130000000-0000000e.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000003\", \"seq\": 5, \"at\": \"2026-12-01T13:00:00Z\", \"by\": \"Mira Lund, on Jira\", \"theirs\": {\"tool\": \"jira\", \"by\": \"m1\"}, \"set\": {\"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"board_id\": \"10001\", \"board\": \"Ferry app\", \"list\": \"To Do\", \"id\": \"10043\", \"number\": 41, \"stands\": \"open\", \"key\": \"FERRY-5\"}}}"
+    },
+    {
+      "path": "items/0000000000000003/000000006-1796133600000-0000000f.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000003\", \"seq\": 6, \"at\": \"2026-12-01T14:00:00Z\", \"by\": \"Mira Lund, on Jira\", \"theirs\": {\"tool\": \"jira\", \"by\": \"m1\"}, \"set\": {\"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"board_id\": \"10001\", \"board\": \"Ferry app\", \"list\": \"To Do\", \"id\": \"10043\", \"number\": 41, \"stands\": \"open\", \"key\": \"FERRY-6\"}}}"
+    },
+    {
+      "path": "items/0000000000000003/000000007-1796137200000-00000010.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000003\", \"seq\": 7, \"at\": \"2026-12-01T15:00:00Z\", \"by\": \"Mira Lund, on Jira\", \"theirs\": {\"tool\": \"jira\", \"by\": \"m1\"}, \"set\": {\"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"board_id\": \"10001\", \"board\": \"Ferry app\", \"list\": \"To Do\", \"id\": \"10043\", \"number\": 41, \"stands\": \"open\", \"key\": \"FERRY-7\"}}}"
+    },
+    {
+      "path": "items/0000000000000003/000000008-1796140800000-00000011.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000003\", \"seq\": 8, \"at\": \"2026-12-01T16:00:00Z\", \"by\": \"Mira Lund, on Jira\", \"theirs\": {\"tool\": \"jira\", \"by\": \"m1\"}, \"set\": {\"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"board_id\": \"10001\", \"board\": \"Ferry app\", \"list\": \"To Do\", \"id\": \"10043\", \"number\": 41, \"stands\": \"open\", \"key\": \"FERRY-8\"}}}"
+    },
+    {
+      "path": "items/0000000000000003/000000009-1796144400000-00000012.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000003\", \"seq\": 9, \"at\": \"2026-12-01T17:00:00Z\", \"by\": \"Mira Lund, on Jira\", \"theirs\": {\"tool\": \"jira\", \"by\": \"m1\"}, \"set\": {\"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"board_id\": \"10001\", \"board\": \"Ferry app\", \"list\": \"To Do\", \"id\": \"10043\", \"number\": 41, \"stands\": \"open\", \"key\": \"FERRY-9\"}}}"
+    },
+    {
+      "path": "items/0000000000000003/000000010-1796148000000-00000013.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000003\", \"seq\": 10, \"at\": \"2026-12-01T18:00:00Z\", \"by\": \"Mira Lund, on Jira\", \"theirs\": {\"tool\": \"jira\", \"by\": \"m1\"}, \"set\": {\"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"board_id\": \"10001\", \"board\": \"Ferry app\", \"list\": \"To Do\", \"id\": \"10043\", \"number\": 41, \"stands\": \"open\", \"key\": \"FERRY-10\"}}}"
+    },
+    {
+      "path": "items/0000000000000003/000000011-1796151600000-00000014.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000003\", \"seq\": 11, \"at\": \"2026-12-01T19:00:00Z\", \"by\": \"Mira Lund, on Jira\", \"theirs\": {\"tool\": \"jira\", \"by\": \"m1\"}, \"set\": {\"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"board_id\": \"10001\", \"board\": \"Ferry app\", \"list\": \"To Do\", \"id\": \"10043\", \"number\": 41, \"stands\": \"open\", \"key\": \"FERRY-11\"}}}"
+    },
+    {
+      "path": "items/0000000000000003/000000012-1796155200000-00000015.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000003\", \"seq\": 12, \"at\": \"2026-12-01T20:00:00Z\", \"by\": \"Mira Lund, on Jira\", \"theirs\": {\"tool\": \"jira\", \"by\": \"m1\"}, \"set\": {\"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"board_id\": \"10001\", \"board\": \"Ferry app\", \"list\": \"To Do\", \"id\": \"10043\", \"number\": 41, \"stands\": \"open\", \"key\": \"FERRY-12\"}}}"
+    },
+    {
+      "path": "items/0000000000000003/000000013-1796158800000-00000016.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000003\", \"seq\": 13, \"at\": \"2026-12-01T21:00:00Z\", \"by\": \"Mira Lund, on Jira\", \"theirs\": {\"tool\": \"jira\", \"by\": \"m1\"}, \"set\": {\"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"board_id\": \"10001\", \"board\": \"Ferry app\", \"list\": \"To Do\", \"id\": \"10043\", \"number\": 41, \"stands\": \"open\", \"key\": \"FERRY-13\"}}}"
+    },
+    {
+      "path": "items/0000000000000003/000000014-1796162400000-00000017.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000003\", \"seq\": 14, \"at\": \"2026-12-01T22:00:00Z\", \"by\": \"Mira Lund, on Jira\", \"theirs\": {\"tool\": \"jira\", \"by\": \"m1\"}, \"set\": {\"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"board_id\": \"10001\", \"board\": \"Ferry app\", \"list\": \"To Do\", \"id\": \"10043\", \"number\": 41, \"stands\": \"open\", \"key\": \"FERRY-14\"}}}"
+    },
+    {
+      "path": "items/0000000000000003/000000015-1796166000000-00000018.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000003\", \"seq\": 15, \"at\": \"2026-12-01T23:00:00Z\", \"by\": \"Mira Lund, on Jira\", \"theirs\": {\"tool\": \"jira\", \"by\": \"m1\"}, \"set\": {\"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"board_id\": \"10001\", \"board\": \"Ferry app\", \"list\": \"To Do\", \"id\": \"10043\", \"number\": 41, \"stands\": \"open\", \"key\": \"FERRY-15\"}}}"
+    },
+    {
+      "path": "items/0000000000000003/000000016-1796169600000-00000019.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000003\", \"seq\": 16, \"at\": \"2026-12-02T00:00:00Z\", \"by\": \"Mira Lund, on Jira\", \"theirs\": {\"tool\": \"jira\", \"by\": \"m1\"}, \"set\": {\"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"board_id\": \"10001\", \"board\": \"Ferry app\", \"list\": \"To Do\", \"id\": \"10043\", \"number\": 41, \"stands\": \"open\", \"key\": \"FERRY-16\"}}}"
+    },
+    {
+      "path": "items/0000000000000003/000000017-1796173200000-0000001a.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000003\", \"seq\": 17, \"at\": \"2026-12-02T01:00:00Z\", \"by\": \"Mira Lund, on Jira\", \"theirs\": {\"tool\": \"jira\", \"by\": \"m1\"}, \"set\": {\"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"board_id\": \"10001\", \"board\": \"Ferry app\", \"list\": \"To Do\", \"id\": \"10043\", \"number\": 41, \"stands\": \"open\", \"key\": \"FERRY-17\"}}}"
+    },
+    {
+      "path": "items/0000000000000003/000000018-1796176800000-0000001b.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000003\", \"seq\": 18, \"at\": \"2026-12-02T02:00:00Z\", \"by\": \"Mira Lund, on Jira\", \"theirs\": {\"tool\": \"jira\", \"by\": \"m1\"}, \"set\": {\"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"board_id\": \"10001\", \"board\": \"Ferry app\", \"list\": \"To Do\", \"id\": \"10043\", \"number\": 41, \"stands\": \"open\", \"key\": \"FERRY-18\"}}}"
+    },
+    {
+      "path": "items/0000000000000003/000000019-1796180400000-0000001c.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000003\", \"seq\": 19, \"at\": \"2026-12-02T03:00:00Z\", \"by\": \"Mira Lund, on Jira\", \"theirs\": {\"tool\": \"jira\", \"by\": \"m1\"}, \"set\": {\"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"board_id\": \"10001\", \"board\": \"Ferry app\", \"list\": \"To Do\", \"id\": \"10043\", \"number\": 41, \"stands\": \"open\", \"key\": \"FERRY-19\"}}}"
+    },
+    {
+      "path": "items/0000000000000003/000000020-1796184000000-0000001d.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000003\", \"seq\": 20, \"at\": \"2026-12-02T04:00:00Z\", \"by\": \"Mira Lund, on Jira\", \"theirs\": {\"tool\": \"jira\", \"by\": \"m1\"}, \"set\": {\"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"board_id\": \"10001\", \"board\": \"Ferry app\", \"list\": \"To Do\", \"id\": \"10043\", \"number\": 41, \"stands\": \"open\", \"key\": \"FERRY-20\"}}}"
+    },
+    {
+      "path": "items/0000000000000003/000000021-1796187600000-0000001e.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000003\", \"seq\": 21, \"at\": \"2026-12-02T05:00:00Z\", \"by\": \"Mira Lund, on Jira\", \"theirs\": {\"tool\": \"jira\", \"by\": \"m1\"}, \"set\": {\"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"board_id\": \"10001\", \"board\": \"Ferry app\", \"list\": \"To Do\", \"id\": \"10043\", \"number\": 41, \"stands\": \"open\", \"key\": \"FERRY-21\"}}}"
+    },
+    {
+      "path": "items/0000000000000003/000000022-1796191200000-0000001f.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000003\", \"seq\": 22, \"at\": \"2026-12-02T06:00:00Z\", \"by\": \"Mira Lund, on Jira\", \"theirs\": {\"tool\": \"jira\", \"by\": \"m1\"}, \"set\": {\"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"board_id\": \"10001\", \"board\": \"Ferry app\", \"list\": \"To Do\", \"id\": \"10043\", \"number\": 41, \"stands\": \"open\", \"key\": \"FERRY-22\"}}}"
+    },
+    {
+      "path": "items/0000000000000003/000000023-1796194800000-00000020.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000003\", \"seq\": 23, \"at\": \"2026-12-02T07:00:00Z\", \"by\": \"Mira Lund, on Jira\", \"theirs\": {\"tool\": \"jira\", \"by\": \"m1\"}, \"set\": {\"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"board_id\": \"10001\", \"board\": \"Ferry app\", \"list\": \"To Do\", \"id\": \"10043\", \"number\": 41, \"stands\": \"open\", \"key\": \"FERRY-23\"}}}"
+    },
+    {
+      "path": "items/0000000000000003/000000024-1796198400000-00000021.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000003\", \"seq\": 24, \"at\": \"2026-12-02T08:00:00Z\", \"by\": \"Mira Lund, on Jira\", \"theirs\": {\"tool\": \"jira\", \"by\": \"m1\"}, \"set\": {\"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"board_id\": \"10001\", \"board\": \"Ferry app\", \"list\": \"To Do\", \"id\": \"10043\", \"number\": 41, \"stands\": \"open\", \"key\": \"FERRY-24\"}}}"
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "items": [
+      {
+        "id": "0000000000000001",
+        "number": 41,
+        "former_keys": [
+          "FERRY-41",
+          "FERRY-90"
+        ],
+        "title": "Check the timetable",
+        "title_version": "00000001",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "open",
+        "elsewhere": {
+          "tool": "jira",
+          "connection": "00000000000000e1",
+          "id": "10041",
+          "number": 41,
+          "key": "PIER-7",
+          "board_id": "10002",
+          "board": "Pier desk",
+          "list": "To Do",
+          "stands": "moved"
+        },
+        "created_at": "2026-12-01T00:00:00Z",
+        "created_by": "Mira Lund, on Jira",
+        "created_theirs": {
+          "tool": "jira",
+          "by": "m1"
+        },
+        "updated_at": "2026-12-01T04:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-12-01T00:00:00Z",
+            "by": "Mira Lund, on Jira",
+            "what": "created in Todo",
+            "theirs": {
+              "tool": "jira",
+              "by": "m1"
+            }
+          },
+          {
+            "at": "2026-12-01T01:00:00Z",
+            "by": "Mira Lund, on Jira",
+            "what": "moved to the space Pier desk in Jira; is PIER-7 in Jira now",
+            "theirs": {
+              "tool": "jira",
+              "by": "m1"
+            }
+          },
+          {
+            "at": "2026-12-01T02:00:00Z",
+            "by": "Mira Lund, on Jira",
+            "what": "moved to the space Ferry app in Jira; is FERRY-90 in Jira now",
+            "theirs": {
+              "tool": "jira",
+              "by": "m1"
+            }
+          },
+          {
+            "at": "2026-12-01T03:00:00Z",
+            "by": "Mira Lund, on Jira",
+            "what": "moved to the space Pier desk in Jira; is PIER-7 in Jira now",
+            "theirs": {
+              "tool": "jira",
+              "by": "m1"
+            }
+          },
+          {
+            "at": "2026-12-01T04:00:00Z",
+            "by": "Mira Lund, on Jira",
+            "what": "moved to a space that is not followed in Jira",
+            "theirs": {
+              "tool": "jira",
+              "by": "m1"
+            }
+          }
+        ],
+        "stands": "lists"
+      },
+      {
+        "id": "0000000000000002",
+        "number": 42,
+        "title": "Say when the last ferry goes",
+        "title_version": "00000006",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "open",
+        "elsewhere": {
+          "tool": "jira",
+          "connection": "00000000000000e1",
+          "id": "10042",
+          "number": 41,
+          "key": "FERRY-42",
+          "board_id": "10001",
+          "board": "Ferry app",
+          "list": "To Do",
+          "stands": "open"
+        },
+        "created_at": "2026-12-01T05:00:00Z",
+        "created_by": "Mira Lund, on Jira",
+        "created_theirs": {
+          "tool": "jira",
+          "by": "m1"
+        },
+        "updated_at": "2026-12-01T08:00:00Z",
+        "comments": [
+          {
+            "at": "2026-12-01T07:00:00Z",
+            "by": "Mira Lund, on Jira",
+            "text": "",
+            "theirs": {
+              "tool": "jira",
+              "id": "c1",
+              "by": "m1",
+              "deleted": true
+            },
+            "changed_at": "2026-12-01T08:00:00Z"
+          }
+        ],
+        "history": [
+          {
+            "at": "2026-12-01T05:00:00Z",
+            "by": "Mira Lund, on Jira",
+            "what": "created in Todo",
+            "theirs": {
+              "tool": "jira",
+              "by": "m1"
+            }
+          },
+          {
+            "at": "2026-12-01T07:00:00Z",
+            "by": "Mira Lund, on Jira",
+            "what": "commented",
+            "theirs": {
+              "tool": "jira",
+              "id": "c1",
+              "by": "m1"
+            }
+          },
+          {
+            "at": "2026-12-01T08:00:00Z",
+            "by": "Mira Lund, on Jira",
+            "what": "deleted a comment, or let only some read it",
+            "theirs": {
+              "tool": "jira",
+              "id": "c1",
+              "by": "m1",
+              "deleted": true
+            }
+          }
+        ],
+        "stands": "lists"
+      },
+      {
+        "id": "0000000000000003",
+        "number": 43,
+        "former_keys": [
+          "FERRY-4",
+          "FERRY-5",
+          "FERRY-6",
+          "FERRY-7",
+          "FERRY-8",
+          "FERRY-9",
+          "FERRY-10",
+          "FERRY-11",
+          "FERRY-12",
+          "FERRY-13",
+          "FERRY-14",
+          "FERRY-15",
+          "FERRY-16",
+          "FERRY-17",
+          "FERRY-18",
+          "FERRY-19",
+          "FERRY-20",
+          "FERRY-21",
+          "FERRY-22",
+          "FERRY-23"
+        ],
+        "title": "Moved about",
+        "title_version": "0000000a",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "open",
+        "elsewhere": {
+          "tool": "jira",
+          "connection": "00000000000000e1",
+          "id": "10043",
+          "number": 41,
+          "key": "FERRY-24",
+          "board_id": "10001",
+          "board": "Ferry app",
+          "list": "To Do",
+          "stands": "open"
+        },
+        "created_at": "2026-12-01T09:00:00Z",
+        "created_by": "Mira Lund, on Jira",
+        "created_theirs": {
+          "tool": "jira",
+          "by": "m1"
+        },
+        "updated_at": "2026-12-02T08:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-12-01T09:00:00Z",
+            "by": "Mira Lund, on Jira",
+            "what": "created in Todo",
+            "theirs": {
+              "tool": "jira",
+              "by": "m1"
+            }
+          },
+          {
+            "at": "2026-12-01T10:00:00Z",
+            "by": "Mira Lund, on Jira",
+            "what": "is FERRY-2 in Jira now",
+            "theirs": {
+              "tool": "jira",
+              "by": "m1"
+            }
+          },
+          {
+            "at": "2026-12-01T11:00:00Z",
+            "by": "Mira Lund, on Jira",
+            "what": "is FERRY-3 in Jira now",
+            "theirs": {
+              "tool": "jira",
+              "by": "m1"
+            }
+          },
+          {
+            "at": "2026-12-01T12:00:00Z",
+            "by": "Mira Lund, on Jira",
+            "what": "is FERRY-4 in Jira now",
+            "theirs": {
+              "tool": "jira",
+              "by": "m1"
+            }
+          },
+          {
+            "at": "2026-12-01T13:00:00Z",
+            "by": "Mira Lund, on Jira",
+            "what": "is FERRY-5 in Jira now",
+            "theirs": {
+              "tool": "jira",
+              "by": "m1"
+            }
+          },
+          {
+            "at": "2026-12-01T14:00:00Z",
+            "by": "Mira Lund, on Jira",
+            "what": "is FERRY-6 in Jira now",
+            "theirs": {
+              "tool": "jira",
+              "by": "m1"
+            }
+          },
+          {
+            "at": "2026-12-01T15:00:00Z",
+            "by": "Mira Lund, on Jira",
+            "what": "is FERRY-7 in Jira now",
+            "theirs": {
+              "tool": "jira",
+              "by": "m1"
+            }
+          },
+          {
+            "at": "2026-12-01T16:00:00Z",
+            "by": "Mira Lund, on Jira",
+            "what": "is FERRY-8 in Jira now",
+            "theirs": {
+              "tool": "jira",
+              "by": "m1"
+            }
+          },
+          {
+            "at": "2026-12-01T17:00:00Z",
+            "by": "Mira Lund, on Jira",
+            "what": "is FERRY-9 in Jira now",
+            "theirs": {
+              "tool": "jira",
+              "by": "m1"
+            }
+          },
+          {
+            "at": "2026-12-01T18:00:00Z",
+            "by": "Mira Lund, on Jira",
+            "what": "is FERRY-10 in Jira now",
+            "theirs": {
+              "tool": "jira",
+              "by": "m1"
+            }
+          },
+          {
+            "at": "2026-12-01T19:00:00Z",
+            "by": "Mira Lund, on Jira",
+            "what": "is FERRY-11 in Jira now",
+            "theirs": {
+              "tool": "jira",
+              "by": "m1"
+            }
+          },
+          {
+            "at": "2026-12-01T20:00:00Z",
+            "by": "Mira Lund, on Jira",
+            "what": "is FERRY-12 in Jira now",
+            "theirs": {
+              "tool": "jira",
+              "by": "m1"
+            }
+          },
+          {
+            "at": "2026-12-01T21:00:00Z",
+            "by": "Mira Lund, on Jira",
+            "what": "is FERRY-13 in Jira now",
+            "theirs": {
+              "tool": "jira",
+              "by": "m1"
+            }
+          },
+          {
+            "at": "2026-12-01T22:00:00Z",
+            "by": "Mira Lund, on Jira",
+            "what": "is FERRY-14 in Jira now",
+            "theirs": {
+              "tool": "jira",
+              "by": "m1"
+            }
+          },
+          {
+            "at": "2026-12-01T23:00:00Z",
+            "by": "Mira Lund, on Jira",
+            "what": "is FERRY-15 in Jira now",
+            "theirs": {
+              "tool": "jira",
+              "by": "m1"
+            }
+          },
+          {
+            "at": "2026-12-02T00:00:00Z",
+            "by": "Mira Lund, on Jira",
+            "what": "is FERRY-16 in Jira now",
+            "theirs": {
+              "tool": "jira",
+              "by": "m1"
+            }
+          },
+          {
+            "at": "2026-12-02T01:00:00Z",
+            "by": "Mira Lund, on Jira",
+            "what": "is FERRY-17 in Jira now",
+            "theirs": {
+              "tool": "jira",
+              "by": "m1"
+            }
+          },
+          {
+            "at": "2026-12-02T02:00:00Z",
+            "by": "Mira Lund, on Jira",
+            "what": "is FERRY-18 in Jira now",
+            "theirs": {
+              "tool": "jira",
+              "by": "m1"
+            }
+          },
+          {
+            "at": "2026-12-02T03:00:00Z",
+            "by": "Mira Lund, on Jira",
+            "what": "is FERRY-19 in Jira now",
+            "theirs": {
+              "tool": "jira",
+              "by": "m1"
+            }
+          },
+          {
+            "at": "2026-12-02T04:00:00Z",
+            "by": "Mira Lund, on Jira",
+            "what": "is FERRY-20 in Jira now",
+            "theirs": {
+              "tool": "jira",
+              "by": "m1"
+            }
+          },
+          {
+            "at": "2026-12-02T05:00:00Z",
+            "by": "Mira Lund, on Jira",
+            "what": "is FERRY-21 in Jira now",
+            "theirs": {
+              "tool": "jira",
+              "by": "m1"
+            }
+          },
+          {
+            "at": "2026-12-02T06:00:00Z",
+            "by": "Mira Lund, on Jira",
+            "what": "is FERRY-22 in Jira now",
+            "theirs": {
+              "tool": "jira",
+              "by": "m1"
+            }
+          },
+          {
+            "at": "2026-12-02T07:00:00Z",
+            "by": "Mira Lund, on Jira",
+            "what": "is FERRY-23 in Jira now",
+            "theirs": {
+              "tool": "jira",
+              "by": "m1"
+            }
+          },
+          {
+            "at": "2026-12-02T08:00:00Z",
+            "by": "Mira Lund, on Jira",
+            "what": "is FERRY-24 in Jira now",
+            "theirs": {
+              "tool": "jira",
+              "by": "m1"
+            }
+          }
+        ],
+        "stands": "lists"
+      }
+    ],
+    "skipped": 0,
+    "next_number": 44,
+    "finished_list": "done"
+  }
+}

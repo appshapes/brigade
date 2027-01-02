@@ -306,6 +306,7 @@ fn turned(
     let out: BTreeSet<String> = { all().filter(|one| one.is_out) }
         .map(|one| id(&one.id))
         .collect();
+    let project = id_of(here.connection, PROJECT, &board.id);
     let known = known_cards(arrival.tool, then);
     let its = known.iter().filter(|(_, item)| {
         item.elsewhere.as_ref().is_some_and(|from| {
@@ -318,7 +319,14 @@ fn turned(
             named.get(card).map_or(&[][..], Vec::as_slice),
             &item.said.releases,
         );
-        let is_left = |one: &&String| goes.contains(*one) && !named.iter().any(|(its, _)| its == *one);
+        // What is in this space now is in no release of the one that it left.
+        let is_anothers = |one: &String| {
+            let release = then.release(one).filter(|release| !release.is_out());
+            release.is_some_and(|release| release.project != project)
+        };
+        let is_left = |one: &&String| {
+            (goes.contains(*one) || is_anothers(one)) && !named.iter().any(|(its, _)| its == *one)
+        };
         let drop: Vec<String> = said.iter().filter(is_left).cloned().collect();
         let stays = item.releases.iter().filter(|one| !drop.contains(one)).count();
         let is_new = |(one, takes): &&(String, bool)| {

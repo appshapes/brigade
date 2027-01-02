@@ -190,6 +190,8 @@ type workItemFormerly struct {
 	// Tool is the tool whose card has that number, where it is one of a
 	// card's and never was the work item's (work item 779).
 	Tool string `json:"tool,omitzero"`
+	// Key is the whole key that it has there, where that tool has keys.
+	Key string `json:"key,omitzero"`
 }
 
 // workItemFormerlyShown caps the work items one call names as having had
@@ -197,6 +199,11 @@ type workItemFormerly struct {
 // items, or by three, and a folder a teammate's machine filled can say
 // anything.
 const workItemFormerlyShown = 3
+
+// workItemThereShown caps in the same way those that have the number in
+// another tool: a team follows ten spaces of Jira, and each of them counts
+// from 1 (work item 839).
+const workItemThereShown = 10
 
 // workItemDescription is one description of a work item, as `show
 // --description` prints it: Earlier is how many changes of the
@@ -598,8 +605,8 @@ func workItemRenumberedLines(renumbered []workitem.Renumbered) []string {
 // and how many more there are. One that this call took off that very
 // number is left out: its `renumbered:` line says so already.
 //
-// A card of another tool that has the number there, and another here, is
-// named after them where there is room.
+// Work of another tool that has the number there, and another here, is
+// named after them, workItemThereShown at most.
 func workItemFormerlyOf(board *workitem.Board, held *workitem.Item, renumbered []workitem.Renumbered) (shown []workItemFormerly, more int) {
 	had := board.Formerly(held.Number)
 	for _, it := range had {
@@ -612,9 +619,11 @@ func workItemFormerlyOf(board *workitem.Board, held *workitem.Item, renumbered [
 		}
 		shown = append(shown, workItemFormerly{ID: it.ID, Title: it.Title, Number: it.Number, Had: held.Number, Holder: held.Title})
 	}
+	there := 0
 	for _, it := range board.NumberedThere(held.Number) {
-		if len(shown) < workItemFormerlyShown && it.ID != held.ID && !slices.Contains(had, it) {
-			shown = append(shown, workItemFormerly{ID: it.ID, Title: it.Title, Number: it.Number, Had: held.Number, Holder: held.Title, Tool: it.Elsewhere.Tool})
+		if there < workItemThereShown && it.ID != held.ID && !slices.Contains(had, it) {
+			there++
+			shown = append(shown, workItemFormerly{ID: it.ID, Title: it.Title, Number: it.Number, Had: held.Number, Holder: held.Title, Tool: it.Elsewhere.Tool, Key: it.Elsewhere.Key})
 		}
 	}
 	return shown, more
@@ -638,7 +647,7 @@ func workItemFormerlyLines(formerly []workItemFormerly, more int) []string {
 	out := make([]string, 0, len(formerly)+1)
 	for _, f := range formerly {
 		if f.Tool != "" {
-			out = append(out, "card "+itoa(f.Had)+" "+workitem.InTool(f.Tool)+": "+strconv.Quote(workItemText(f.Title))+" is "+itoa(f.Number)+" here; "+
+			out = append(out, numberThere(f.Key, f.Had, f.Tool)+": "+strconv.Quote(workItemText(f.Title))+" is "+itoa(f.Number)+" here; "+
 				itoa(f.Had)+" is "+strconv.Quote(workItemText(f.Holder)))
 			continue
 		}
@@ -652,6 +661,15 @@ func workItemFormerlyLines(formerly []workItemFormerly, more int) []string {
 		out = append(out, "was "+itoa(formerly[0].Had)+": and "+itoa(more)+" more work items had the number "+itoa(formerly[0].Had)+" too")
 	}
 	return out
+}
+
+// numberThere is how another tool calls its work: by the whole key where it
+// has keys, and as a card by the number where it has none.
+func numberThere(key string, number int, tool string) string {
+	if key != "" {
+		return workItemText(key) + " " + workitem.InTool(tool)
+	}
+	return "card " + itoa(number) + " " + workitem.InTool(tool)
 }
 
 // runWorkItem does one verb's work on the board and fills its result:
@@ -1711,8 +1729,8 @@ func workItemByNumber(board *workitem.Board, number int) (*workitem.Item, error)
 			went = append(went, strconv.Quote(workItemText(it.Title))+" had that number and is "+itoa(it.Number))
 		}
 		for _, it := range board.NumberedThere(number) {
-			if len(went) < workItemFormerlyShown && !slices.Contains(had, it) {
-				went = append(went, strconv.Quote(workItemText(it.Title))+" is card "+itoa(number)+" "+workitem.InTool(it.Elsewhere.Tool)+" and "+itoa(it.Number)+" here")
+			if len(went) < workItemThereShown && !slices.Contains(had, it) {
+				went = append(went, strconv.Quote(workItemText(it.Title))+" is "+numberThere(it.Elsewhere.Key, number, it.Elsewhere.Tool)+" and "+itoa(it.Number)+" here")
 			}
 		}
 		if len(went) > 0 {

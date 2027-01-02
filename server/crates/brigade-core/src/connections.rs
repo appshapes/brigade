@@ -21,6 +21,19 @@ use crate::trials::{FILES, JIRA, of_tool};
 
 /// How many boards there one team follows.
 pub const MOST_BOARDS: usize = 100;
+/// The same of the spaces of Jira. Each of them costs the server a question a minute there where its versions are the releases here, and is
+/// read whole once a day (ADR 0162).
+pub const MOST_SPACES: usize = 10;
+
+/// How many boards of a tool a team follows at most.
+#[must_use]
+pub fn most_boards(tool: &str) -> usize {
+    if tool == JIRA.name {
+        MOST_SPACES
+    } else {
+        MOST_BOARDS
+    }
+}
 
 /// Of how many boards the team is told what happened to them last: more are never in sight at once. What came by one press is told in one
 /// line, and is one of them.
@@ -289,7 +302,6 @@ impl Followed {
         self.is == Stage::Here && self.writes.is_some() && !is_over
     }
 
-    /// Whether a file that is added here can go there: something is written to it, and its files do not stay where they are.
     /// Whether a file that is added here can go there: something is written to it, and its files do not stay where they are. None goes to a
     /// space of Jira.
     #[must_use]
@@ -765,11 +777,15 @@ pub fn bring(
         let is = bringing.boards.iter().find_map(is);
         return Ok(Outcome::read(json!({"is": is})));
     }
-    if followed.map_or(0, BTreeMap::len) + comes.len() > MOST_BOARDS {
-        return Err(Error::conflict(
-            "This team follows as many boards as it can.",
-            "too_many_boards",
-        ));
+    let most = most_boards(bringing.tool);
+    if followed.map_or(0, BTreeMap::len) + comes.len() > most {
+        let says = match bringing.tool == JIRA.name {
+            true => {
+                format!("A team can follow {most} spaces of Jira. Let go of one before you bring another.")
+            }
+            false => "This team follows as many boards as it can.".to_owned(),
+        };
+        return Err(Error::conflict(&says, "too_many_boards"));
     }
     let said = Since {
         is: by.clone(),

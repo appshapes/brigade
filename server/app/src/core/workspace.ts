@@ -36,7 +36,7 @@ export const goesLater = (board: BoardFollowed): boolean => goesThere(board) && 
 
 /** Whether what changes here goes there. A board that was cut off asks its owner anew once it is back, but for one that is only closed there. */
 export const goesThere = ({ writes, cut }: Pick<BoardFollowed, "writes" | "cut">): boolean => writes !== undefined && (cut === undefined || cut.is === "closed");
-const cardsOf = (n: number): string => `${count(n)} card${n === 1 ? "" : "s"}`;
+const cardsOf = (n: number, card = "card"): string => `${count(n)} ${card}${n === 1 ? "" : "s"}`;
 /** The day of something, as it ends a sentence. */
 const onDay = (at: string, now: number): string => nearDay(at, now) ?? `on ${dayOf(at)}`;
 
@@ -46,9 +46,15 @@ const madeAt = (id: string): number => (/^[0-9a-f]{24}$/.test(id) ? Number.parse
 const isNewThere = ({ id, since }: BoardLeftThere): boolean => Date.parse(since) - madeAt(id) < 24 * 60 * 60_000;
 
 /** Why a board is not read any more, in its line. */
-function cutSaid({ cut }: BoardFollowed, now: number, isWhole: boolean, isYours: boolean): string {
+function cutSaid({ cut, tool }: BoardFollowed, now: number, isWhole: boolean, isYours: boolean): string {
   const { is, since } = cut!;
   const by = isYours ? "you bring" : "an owner of your team brings";
+  // Of a space of Jira we do not see why.
+  if (tool === "jira") switch (is) {
+    case "taken_off": return `Brigade cannot open it any more since ${sinceIt(since, now)}. We see only that, and not why. Its work stays here as it was then.`;
+    case "added_again": return `For a while Brigade could not open it, and now it can again. Its work stays here as it was then, and nothing more comes before ${by} it back.`;
+    case "way_lost": return `This server lost how to read it. Its work stays here as it was then.${isYours ? " Let go of it, then bring it again: nothing comes twice." : ""}`;
+  }
   switch (is) {
     case "taken_off": return isWhole
       ? `Brigade cannot see it any more since ${sinceIt(since, now)}. Its work stays here as it was then. Somebody took Brigade off, or made the board private.`
@@ -75,6 +81,7 @@ function leftSaid(one: BoardLeftThere, now: number, nameOf: (id: PersonId) => st
  */
 export function allStand(answer: FollowedAnswer, at: number, nameOf: (id: PersonId) => string, isYours: boolean): AllStand {
   const { boards, others = [], workspace } = answer;
+  const t = tellsOf(boards[0]!);
   const isWhole = answer.is_whole === true;
   const all = isWhole && workspace ? workspace : undefined;
   const stays = boards.filter(({ is }) => is !== "leaving");
@@ -97,8 +104,8 @@ export function allStand(answer: FollowedAnswer, at: number, nameOf: (id: Person
   const subject = (some: readonly BoardFollowed[]): [who: string, isMany: boolean] => {
     if (some.length === stays.length && all) return [all, false];
     if (some.length === 1) return [some[0]!.name, false];
-    if (some.length === stays.length) return [some.length === 2 ? "Both boards" : `All ${count(some.length)} boards`, true];
-    return [`${count(some.length)} boards`, true];
+    if (some.length === stays.length) return [some.length === 2 ? `Both ${t.board}s` : `All ${count(some.length)} ${t.board}s`, true];
+    return [`${count(some.length)} ${t.board}s`, true];
   };
   const are = (some: readonly BoardFollowed[], what: string): string => {
     const [who, isMany] = subject(some);
@@ -108,24 +115,24 @@ export function allStand(answer: FollowedAnswer, at: number, nameOf: (id: Person
   const rest = (some: readonly BoardFollowed[]): string => {
     const others = stays.length - some.length;
     if (others === 0 || isRead.filter((one) => !some.includes(one)).length !== others) return "";
-    return `The other board${others === 1 ? "" : "s"}${all ? ` of ${all}` : ""} ${others === 1 ? "is" : "are"}. `;
+    return `The other ${t.board}${others === 1 ? "" : "s"}${all ? ` of ${all}` : ""} ${others === 1 ? "is" : "are"}. `;
   };
   const times = (of: (board: BoardFollowed) => string | undefined): number[] => isRead.flatMap((one) => of(one) ?? []).map((time) => Date.parse(time));
   const reads = times(({ read }) => read);
-  const readSaid = reads.length > 0 ? `Read from Trello ${ago(at - Math.min(...reads))}.` : "";
+  const readSaid = reads.length > 0 ? `Read from ${t.tool} ${ago(at - Math.min(...reads))}.` : "";
   const changes = times(({ changed }) => changed);
 
   const head = (): Pick<AllStand, "title" | "says" | "is"> => {
-    if (stays.length === 0) return { is: "moving", title: `${all ?? `${count(boards.length)} boards`} ${!all && boards.length > 1 ? "are" : "is"} being let go of`, says: "" };
+    if (stays.length === 0) return { is: "moving", title: `${all ?? `${count(boards.length)} ${t.board}s`} ${!all && boards.length > 1 ? "are" : "is"} being let go of`, says: "" };
     if (paused.length > 0 && paused.length === stays.length) {
       return { is: "paused", title: are(paused, "paused"), says: standsOf(paused[0]!, answer, at, nameOf(paused[0]!.paused!.by)).says };
     }
     if (off.length > 0) return { is: "stopped", title: are(off, "not in step"), says: `${rest(off)}${readSaid}` };
     if (moving.length > 0) {
       const many = moving.length > 1;
-      if (!isFirst) return { is: "moving", title: many ? `${count(moving.length)} boards are on their way` : `${moving[0]!.name} is on its way`, says: `${many ? "They come by themselves" : "It comes by itself"}, also when you close this page. The other board${stays.length - moving.length === 1 ? " goes" : "s go"} on as before.` };
-      const far = here.length === 0 ? `None of ${count(stays.length)} boards is here yet.` : `${count(here.length)} of ${count(stays.length)} boards ${here.length === 1 ? "is" : "are"} here.`;
-      return { is: "moving", title: all ? `${all} is on its way` : "Your boards are on their way", says: `${far} It goes on by itself, also when you close this page.` };
+      if (!isFirst) return { is: "moving", title: many ? `${count(moving.length)} ${t.board}s are on their way` : `${moving[0]!.name} is on its way`, says: `${many ? "They come by themselves" : "It comes by itself"}, also when you close this page. The other ${t.board}${stays.length - moving.length === 1 ? " goes" : "s go"} on as before.` };
+      const far = here.length === 0 ? `None of ${count(stays.length)} ${t.board}s is here yet.` : `${count(here.length)} of ${count(stays.length)} ${t.board}s ${here.length === 1 ? "is" : "are"} here.`;
+      return { is: "moving", title: all ? `${all} is on its way` : `Your ${t.board}s are on their way`, says: `${far} It goes on by itself, also when you close this page.` };
     }
     if (stopped.length > 0) {
       const [who, isMany] = subject(stopped);
@@ -138,15 +145,15 @@ export function allStand(answer: FollowedAnswer, at: number, nameOf: (id: Person
     }
     if (paused.length > 0) return { is: "paused", title: are(paused, "paused"), says: `What changes there comes here once ${paused.length === 1 ? "it goes" : "they go"} on. ${readSaid}` };
     if (barred.length > 0) {
-      const from = stays.length === isRead.length ? (stays.length === 1 ? "" : stays.length === 2 ? " from both boards" : ` from all ${count(stays.length)} boards`) : "";
-      return { is: "barred", title: `Changes to ${barred.length === 1 ? barred[0]!.name : `${count(barred.length)} boards`} wait`, says: `What changes on Trello comes here${from}. ${readSaid}` };
+      const from = stays.length === isRead.length ? (stays.length === 1 ? "" : stays.length === 2 ? ` from both ${t.board}s` : ` from all ${count(stays.length)} ${t.board}s`) : "";
+      return { is: "barred", title: `Changes to ${barred.length === 1 ? barred[0]!.name : `${count(barred.length)} ${t.board}s`} wait`, says: `What changes ${t.at} comes here${from}. ${readSaid}` };
     }
     if (closed.length > 0 && closed.length === stays.length) return { is: "paused", title: `${are(closed, "closed on Trello")}`, says: `What is here stays here. Opened again there, ${closed.length === 1 ? "it goes" : "they go"} on.` };
-    if (reads.length === 0) return { is: "asking", title: `${all ?? subject(stays)[0]} ${!all && stays.length > 1 ? "are" : "is"} here`, says: "Brigade is asking Trello what changed since." };
+    if (reads.length === 0) return { is: "asking", title: `${all ?? subject(stays)[0]} ${!all && stays.length > 1 ? "are" : "is"} here`, says: `Brigade is asking ${t.tool} what changed since.` };
     const back = isRead.flatMap(({ back }) => (back && back.cards > 0 && at - Date.parse(back.at) < TOLD_FOR ? [back] : []));
     const cards = back.reduce((sum, one) => sum + one.cards, 0);
     const came = back.map((one) => one.at).sort((a, b) => Date.parse(b) - Date.parse(a))[0];
-    const last = came !== undefined ? `It was behind, and what changed on ${cards === 1 ? "one card" : cardsOf(cards)} came in at ${timeOf(came)}.`
+    const last = came !== undefined ? `It was behind, and what changed on ${cards === 1 ? `one ${t.card}` : cardsOf(cards, t.card)} came in at ${timeOf(came)}.`
       : changes.length > 0 ? `The last change came ${ago(at - Math.max(...changes))}.` : "Nothing has changed there since it came.";
     // One that is closed there is no fault: the others are in step.
     const title = all ? `${all} is in step` : are(stays.filter((one) => !closed.includes(one)), "in step");
@@ -155,19 +162,19 @@ export function allStand(answer: FollowedAnswer, at: number, nameOf: (id: Person
 
   const stand = head();
   const rowOf = (board: BoardFollowed): BoardRow => {
-    const { id, name, link, is, cards, of, changed, writes } = board;
+    const { id, name, link, is, cards, of, changed, writes, tool } = board;
     const row = (says: string, is: BoardRow["is"] = "here", act?: RowAct | false): BoardRow => ({ id, name, link, says, is, ...(act && { act }) });
     if (is === "leaving") return row("It is being let go of.");
     const stops = stopsBy(board);
     if (is === "arriving") {
       if (stops?.isStopped) return row(`${stops.is} ${stops.isForOperator || isYours ? stops.then : "An owner of your team can see to it."}`, "stopped", isYours && !stops.isForOperator && "let go");
-      const far = cards === 0 ? (of === undefined ? "Not here yet" : `${cardsOf(of)}, not here yet`) : of === undefined ? `${cardsOf(cards)} ${cards === 1 ? "is" : "are"} here` : `${count(Math.min(cards, of))} of ${cardsOf(of)} ${of === 1 ? "is" : "are"} here`;
+      const far = cards === 0 ? (of === undefined ? "Not here yet" : `${cardsOf(of, t.card)}, not here yet`) : of === undefined ? `${cardsOf(cards, t.card)} ${cards === 1 ? "is" : "are"} here` : `${count(Math.min(cards, of))} of ${cardsOf(of, t.card)} ${of === 1 ? "is" : "are"} here`;
       return row(stops ? `${far}. ${stops.is} ${stops.then}` : far, "waits");
     }
     if (off.includes(board)) return row(cutSaid(board, at, isWhole, isYours), "stopped", isYours && (board.cut!.is in BACK ? "back" : "let go"));
     if (closed.includes(board)) return row(cutSaid(board, at, isWhole, isYours));
-    if (barred.includes(board)) return row(`Brigade may only read it now. What is changed here waits, and goes once ${writes!.bar === "key_only_reads" ? "whoever runs this server gives it a key that writes" : "Brigade is added to that board on Trello"}.`, "waits");
-    const has = cardsOf(cards);
+    if (barred.includes(board)) return row(`Brigade may only read it now. What is changed here waits, and goes once ${tool === "jira" ? "Brigade may change work items there again" : writes!.bar === "key_only_reads" ? "whoever runs this server gives it a key that writes" : "Brigade is added to that board on Trello"}.`, "waits");
+    const has = cardsOf(cards, t.card);
     if (behind.includes(board) && behind.length < stays.length) return row(`${has}. Behind since ${sinceIt(readAt(board)!, at)}.`, "waits");
     if (board.paused && paused.length < stays.length) return row(`${has}. ${nameOf(board.paused.by)} paused it ${whenIt(board.paused.since, at)}.`, "waits", isYours && stand.is !== "paused" && "go on");
     // Which of them it is is said once there is a difference.

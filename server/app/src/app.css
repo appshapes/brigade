@@ -1709,3 +1709,10 @@ dialog.seen-large .inside { gap: 0; padding: 0; overflow: hidden; }
   .seen-large .reads { padding: 0; }
   .seen-large .reads article { flex: 1; padding: 18px 20px 40px; }
 }
+.trello .another { margin: 8px 0 0; }
+.trello .changes-of-many .its-ends { padding: 0 9px 8px; }
+.trello .changes-of-many .who-is-who { margin: 0; }
+@media (max-width: 760px) {
+  .trello .changes-of-many .its-board:has(> .acts) { grid-template-columns: minmax(0, 1fr); }
+  .trello .changes-of-many .its-board > .acts { grid-column: 1; margin-left: 0; }
+}

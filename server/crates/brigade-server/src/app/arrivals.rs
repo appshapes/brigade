@@ -34,7 +34,7 @@ use super::follower::makes::Settles;
 use super::kept::{Disk, on_disk};
 use crate::engine::{AtWork, Client, ConnectionAsk};
 use crate::note::note;
-use crate::tool::There;
+use crate::tool::{Alone, There};
 use crate::trello::archive::AT_ONCE as CARDS_AT_ONCE;
 use crate::trello::{KEPT, Reading, Trouble};
 
@@ -43,7 +43,7 @@ use crate::trello::{KEPT, Reading, Trouble};
 const LOOK_EVERY: Duration = Duration::from_secs(60);
 
 /// How many boards are worked on at once.
-const AT_ONCE: usize = 4;
+pub const AT_ONCE: usize = 4;
 
 /// How long the server leaves a board after it could not go on with it, twice as long each time.
 const LEFT_FIRST: Duration = Duration::from_secs(60);
@@ -191,7 +191,12 @@ impl Drop for Busy<'_> {
 
 /// Reads a board there for a team that follows it.
 pub trait Reads: Send + Sync {
-    /// The board. `copied` has the keys of its cards that can have a copy here.
+    /// Waits until a board that is read whole may be, where no two may at once.
+    fn alone(&self, _: &AtWork) -> impl Future<Output = Option<Alone<'_>>> + Send {
+        std::future::ready(None)
+    }
+
+    /// The board. `copied` has the keys of its cards that can have a copy here. Whoever asks has the [turn](Self::alone).
     ///
     /// # Errors
     /// Why it cannot be read now.
@@ -448,6 +453,12 @@ impl Arrivals {
         true
     }
 
+    /// As after a start.
+    #[cfg(test)]
+    pub fn forgets_what_was_given(&self) {
+        held(&self.given).clear();
+    }
+
     /// One of the places at which boards are worked on, whoever has waited longest first.
     pub async fn place(&self) -> Option<SemaphorePermit<'_>> {
         self.places.acquire().await.ok()
@@ -466,11 +477,13 @@ impl Arrivals {
         if work.followed.is == Stage::Here {
             return self.past(folds, engine, reads, work).await;
         }
+        let given = held(&self.given).remove(&(work.team_ref.clone(), work.board.clone()));
+        let is_read = work.followed.is == Stage::Arriving && given.is_none();
+        let alone = if is_read { reads.alone(work).await } else { None };
         let place = self.place().await;
         let goes = match work.followed.is {
             Stage::Here => return Ok(()),
             Stage::Leaving => {
-                held(&self.given).remove(&(work.team_ref.clone(), work.board.clone()));
                 let (tool, connection, board) = (work.tool, work.connection.clone(), work.board.clone());
                 let mut asked = reads.asked(work).await.map_err(Stopped::Held)?;
                 let settles = asked.settles.take();
@@ -510,7 +523,10 @@ impl Arrivals {
                 }
                 goes
             }
-            Stage::Arriving => self.arrives(folds, engine, reads, (work, place)).await?,
+            Stage::Arriving => {
+                self.arrives(folds, engine, reads, (work, place, given, alone))
+                    .await?
+            }
         };
         let done = ConnectionAsk::Done(
             work.team_ref.clone(),
@@ -697,10 +713,13 @@ impl Arrivals {
         folds: &Folds,
         engine: &Client,
         reads: &impl Reads,
-        (work, place): (&AtWork, Option<SemaphorePermit<'_>>),
+        (work, place, given, alone): (
+            &AtWork,
+            Option<SemaphorePermit<'_>>,
+            Option<Given>,
+            Option<Alone<'_>>,
+        ),
     ) -> Result<Went, Stopped> {
-        let of = (work.team_ref.clone(), work.board.clone());
-        let given = held(&self.given).remove(&of);
         let reading = match given {
             Some(given) => given.reading,
             None => {
@@ -708,6 +727,7 @@ impl Arrivals {
                 reads.read(work, copied).await.map_err(Stopped::Held)?
             }
         };
+        drop(alone);
         if reading.added != work.followed.added {
             return Err(Stopped::Held(Held::Again));
         }

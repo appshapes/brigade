@@ -27,12 +27,16 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 #### Changed
 
 - **Work that ended or is back with a release in Jira says why** (work item 892). Where nobody touched the work item itself, a session reads the reason, as `reopened; its version is not out now in Jira`, where it read `reopened` alone.
+- **Work from several spaces of Jira is told apart by its whole key** (work item 839). Where a number is another work item's in another space, a command says so before its output: `QUAY-41 in Jira: "Mend the lamp" is 10041 here; 41 is "Fix the timetable"`. The history says when work moved to another space and which key it has there now. An older plugin reads such work too, and calls a space a board.
+- **A comment that is gone in Jira says what Brigade knows of it** (work item 839): "deleted in Jira, or only some may read it there", where it said "deleted in Jira". Jira does not tell which.
 - **A session no longer shows a file that is gone in Jira** (work item 840, ADR 0155), neither among the work item's files nor by its name in the history, which says "deleted a file, or let only some read it". A text that names the file keeps the name. No command puts such a file back.
 
 ### Server and app
 
 #### Added
 
+- **A team can follow several spaces of Jira, ten at most** (work item 839, [ADR 0162](docs/decisions/0162-let-a-team-follow-ten-spaces-of-jira.md)). An owner presses **Bring another space…** on the page **Jira**, and each space comes as the first did: with a code of its own, a look and one press. All work is on one board and shows its whole key, and the board can be filtered by space. The page has a line for each space, and says of each what did not come. Work that is moved to another of the spaces in Jira stays the same work item here and is found by its old key too
+  ([Several spaces](docs/team-admin/configure/features-in-trial.md#several-spaces)). A team with one space sees the button and nothing else new.
 - **The files of a space in Jira come too** (work item 840, [ADR 0155](docs/decisions/0155-delete-a-file-that-is-gone-in-jira-and-do-not-offer-it-back.md)), where a team has **Files** on. They stand on their work items a day after an owner saw the notice, or at once with **Bring them now**. A file that only some may read in Jira stays there, and so does one that a program or a closed account attached; the page and the work item say how many. When a file is deleted in Jira, or only some may read it now, it goes from here too and nobody can put it back: Brigade cannot tell which of the two it was. So do all files of a work item that is deleted there or that only some may read now
   ([Its files](docs/team-admin/configure/features-in-trial.md#its-files)). The files of finished work that has left the board's lists stay.
 - **Nobody but the server can mark a file that it has as gone for good** (work item 900, [ADR 0158](docs/decisions/0158-refuse-a-members-word-that-a-file-is-gone-for-good.md)). A change that says so by hand is refused while the server has the file, with the new reason `not_yours` in the answer to a push. While a team moves here, one about a file that has not come yet waits.
@@ -46,6 +50,7 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 
 #### Fixed
 
+- **Work that is moved to a board on its way goes on** (work item 839). A card that somebody moved on Trello to another board, while your team was just bringing that one, ended here and was opened again a little later. It goes on now, and is the other board's once that is here. The same holds for the spaces of Jira.
 - **What you type in a field the moment it appears stays there** (work item 827): the name of a list on the page Lists went back to the old one, and the words of a search left the box while the page's address kept them, when the first letters came before the page had quite finished.
 - **A list stays where it is when you press an arrow key right after scrolling** (work item 827), or close what you had opened in it, and so does a column of the board. On a machine that is slow to draw, it went back by the last step of the scroll. In Chrome a key that came at once after a list had scrolled by itself could also leave the row with the focus cut off or out of sight.
 - **Work that is done here and finished in Jira no longer stands under "Moved here and not in Jira"** (work item 837). The page **Jira** said of it "Done here, still in Shipped in Jira", with the name that the last list has there.

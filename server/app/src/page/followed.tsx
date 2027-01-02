@@ -16,6 +16,7 @@ import type { BoardFollowed, FollowedAnswer } from "../shapes.ts";
 import { Empty, PAGES } from "./bar.tsx";
 import { Dialog } from "./dialog.tsx";
 import { FilesThere } from "./files-come.tsx";
+import { BringAnother } from "./from-jira.tsx";
 import { AsksToBring, useFollowed, useFrom } from "./from-trello.tsx";
 import { Icon } from "./icons.tsx";
 import { ToJira } from "./to-jira.tsx";
@@ -94,14 +95,15 @@ export function Follows(): ReactNode {
   const cut = isOn && isYours && !isItsPage ? answer?.boards.filter(isCut) : undefined;
   const all = answer?.is_whole && answer.workspace ? answer.workspace : undefined;
   const see = (words: string) => <button type="button" onClick={() => void navigate({ to: `/$team/${tool}`, params: { team: team! } })}>{words}</button>;
-  // Of several one line says it, and the page Trello says it of each.
+  // Of several one line says it, and the page of the tool says it of each.
   const goes = (coming ?? []).filter((one) => !stopsBy(one)?.isStopped);
   const isMany = goes.length > 1;
+  const t = tellsOf({ tool });
   const here = answer?.boards.filter(({ is }) => is === "here").length ?? 0;
   const cuts = cut && cut.length > 1 ? cut : undefined;
   return [
-    isMany && <div key="on their way" className="state-bar is-quiet"><p><span role="status">{all && goes.length + answer!.boards.filter(({ is, since }) => is === "here" && since === goes[0]!.since).length === answer!.boards.length ? `${all} is on its way from Trello.` : `${count(goes.length)} boards are on their way from Trello.`}</span> {count(here)} of {count(answer!.boards.length)} boards {here === 1 ? "is" : "are"} here.</p></div>,
-    cuts && <div key="cut" className="state-bar"><p><span role="status">{count(cuts.length)} boards are not read from Trello any more.</span> The page Trello says why.</p>{see("See to it")}</div>,
+    isMany && <div key="on their way" className="state-bar is-quiet"><p><span role="status">{all && goes.length + answer!.boards.filter(({ is, since }) => is === "here" && since === goes[0]!.since).length === answer!.boards.length ? `${all} is on its way from ${t.tool}.` : `${count(goes.length)} ${t.board}s are on their way from ${t.tool}.`}</span> {count(here)} of {count(answer!.boards.length)} {t.board}s {here === 1 ? "is" : "are"} here.</p></div>,
+    cuts && <div key="cut" className="state-bar"><p><span role="status">{count(cuts.length)} {t.board}s are not read from {t.tool} any more.</span> The page {t.tool} says why.</p>{see("See to it")}</div>,
     ...[...(coming ?? []).filter((one) => !isMany || !goes.includes(one)), ...(cuts ? [] : (cut ?? []))].map((one) => {
     if (one.is === "here") {
       const [what, then] = barSaid(one, Date.now() + clockOf(team_ref), all !== undefined);
@@ -221,7 +223,7 @@ function Here({ board, answer, lets, end, isLast }: { board: BoardFollowed; /** 
       <FilesThere board={board} isYours={isYours} />
       {board.tool === "jira" ? <ToJira board={board} isYours={isYours} /> : <Changes board={board} isYours={isYours} others={answer.boards.filter((one) => one !== board)} />}
       <p className="quiet small">{end}{numbers && <> {numbers}</>}</p>
-      {isYours && !isWaiting && <p className="acts">{!board.paused && <Pauses board={board} />}{lets}</p>}
+      {isYours && !isWaiting && <p className="acts">{!board.paused && <Pauses board={board} />}{lets}{board.tool === "jira" && <BringAnother inRow />}</p>}
     </section>
   );
 }

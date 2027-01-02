@@ -132,6 +132,19 @@ func TestWorkFromAToolWithKeys(t *testing.T) {
 	put("releases", epic, 2, `"release":{"published":"2026-01-01"}`)
 	put("releases", epic, 3, `"release":{"published":""}`)
 	hasAll(t, f.say(t, Project, ProjectOptions{Since: ptrTo("2026-01-01")}, "", "show", "Ferry app"), "The winter timetable is not out after all")
+	// Another space counts from 1 too, so its work has the same number there and another one here.
+	const third = "00000000000000f4"
+	put("items", third, 1, `"set":{"number":10041,"title":"The quay has no light","list":"todo","elsewhere":{"tool":"jira","id":"20041","number":41,"key":"QUAY-41","board_id":"10003","board":"Quay app","list":"To Do","stands":"open"}}`)
+	hasAll(t, f.workItem(t, WorkItemOptions{}, "", "show", "41"), `QUAY-41 in Jira: "The quay has no light" is 10041 here; 41 is "The pass does not open"`+"\n")
+	hasAll(t, f.workItem(t, WorkItemOptions{}, "", "show", "10041"), "from Jira: QUAY-41 of Quay app")
+
+	// It is moved to another space there: a link that names the key from before finds it still, and one to a space that nobody follows says that.
+	moved := `"set":{"elsewhere":{"tool":"jira","id":"10042","number":7,"key":"PIER-7","board_id":"10002","board":"Pier desk","list":"To Do","stands":`
+	put("items", second, 6, moved+`"open"}}`)
+	hasAll(t, f.workItem(t, WorkItemOptions{}, "", "show", "42"), "from Jira: PIER-7 of Pier desk", "moved to the space Pier desk in Jira; is PIER-7 in Jira now")
+	hasAll(t, f.workItem(t, WorkItemOptions{}, "", "show", "41"), "FERRY-42")
+	put("items", second, 7, moved+`"moved"}}`)
+	hasAll(t, f.workItem(t, WorkItemOptions{}, "", "show", "42"), "PIER-7 of Pier desk, moved there to a space that is not followed", "moved to a space that is not followed in Jira")
 }
 
 // TestWorkItemNumberedThere (work item 779): a card whose number work here has is

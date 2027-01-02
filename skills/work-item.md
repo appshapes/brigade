@@ -249,7 +249,9 @@ what to do with it. Never guess a number.
   Only the command that found the two prints it, once.
 - **A `card <number> on Trello:` line** before the output means that a card has that number there and another one
   here: `card 12 on Trello: "Fix the timetable" is 10004 here; 12 is "Fix the login redirect"`. The command acted on
-  12. Whoever speaks of the card means the other one: tell them apart by the titles, as with the next line.
+  12. Whoever speaks of the card means the other one: tell them apart by the titles, as with the next line. Work from Jira stands
+  there by its whole key: `QUAY-13 in Jira: "Mend the lamp" is 10013 here; 13 is "Fix the timetable"`. When your user names a key,
+  `brigade work-item show` with the number in it shows which work item it is.
 - **A `was <number>:` line** before the output is what every session gets from then on, each time a command
   names the number the two had: `was 43: "Add a board" had the number 43 too, and is 44 now; 43 is "Fix the
   login redirect"`. The command acted on the work item that has the number now. A number you already used may

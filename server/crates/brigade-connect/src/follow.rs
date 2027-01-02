@@ -1677,6 +1677,7 @@ impl<'a> Look<'a> {
                 one.take(now, &mut then);
             }
             if then != from {
+                step.set.project = self.project_then(item, (&from, &then));
                 step.set.elsewhere = Some(then.clone());
                 from = then;
             }
@@ -1697,6 +1698,15 @@ impl<'a> Look<'a> {
             files.push(file?);
         }
         Ok(files)
+    }
+
+    /// The project of a work item whose card went to another board of the team: that board's, unless somebody here had put it into another
+    /// project than that of the board which it left.
+    fn project_then(&self, item: &Item, (was, now): (&Elsewhere, &Elsewhere)) -> Option<String> {
+        let of = |from: &Elsewhere| id_of(self.here.connection, releases::PROJECT, &from.board_id);
+        let goes =
+            was.connection == now.connection && was.board_id != now.board_id && item.project == of(was);
+        Some(of(now)).filter(|project| goes && self.here.board.project(project).is_some())
     }
 
     /// The comments that are new, those that say something else, and those that were deleted.

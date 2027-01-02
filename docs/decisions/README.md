@@ -168,6 +168,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0158. Refuse a member's word that a file is gone for good](0158-refuse-a-members-word-that-a-file-is-gone-for-good.md)
 - [0159. Write a space's changes to Jira after a yes of its own](0159-write-a-spaces-changes-to-jira-after-a-yes-of-its-own.md)
 - [0160. Let an owner stop what goes to a tool while the tool is off](0160-let-an-owner-stop-what-goes-to-a-tool-while-the-tool-is-off.md)
+- [0162. Let a team follow ten spaces of Jira](0162-let-a-team-follow-ten-spaces-of-jira.md)
 
 ## Record a decision
 

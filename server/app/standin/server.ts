@@ -219,6 +219,10 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     if ("boards" in asks && asks.boards[0] !== switches.jira!.space?.id) return refuse("conflict", "not_seen", "Brigade does not see that space any more. Look for it again.");
     if (by === undefined && switches.reading > 0) return { still_reading: { cards: 1000 * switches.reading-- } };
     const look = lookOf(switches.spaceLook ?? "epics", board, you(board).id, switches.app ?? built.app, switches.version, asks.answers);
+    // The example is the first space; the one that was found beside it has the same work.
+    const space = isFollowed(board).boards.length > 0 ? switches.jira!.space : undefined;
+    if (space) for (const one of look.beside.boards) Object.assign(one, { id: space.id, name: space.name });
+    if (space && look.beside.there!.key) look.beside.there!.key = look.beside.there!.key.replace(/^[A-Z]+/, space.key);
     const dropped = by !== undefined ? readings.get(by) : "boards" in asks ? asks.dropped : undefined;
     const its = by ?? `reading ${readings.size}`;
     look.readings = [its];
@@ -245,6 +249,8 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     (tool === "jira" ? ownersJira : ownersTrello)(board);
     if (isFollowed(board).boards.length > 0 && thereOf(board).tool !== (tool ?? "trello")) refuse("not_found", "not_on", "This page is not on for you.");
   };
+  /** One of the boards beside the first, which an act names by its id. */
+  const besideIt = (id: string | undefined): BoardFollowed | undefined => switches.others?.find((one) => one.id === id);
   const isFollowed = (board: Board) => followed.get(board.ref) ?? { workspace: "", now: "", boards: [], let_go: 0 };
   /** What the team is told of a board there from now on, by whoever looks. */
   const tells = (board: Board, was: "arriving" | "leaving", items: number): BoardTold[] => {
@@ -329,7 +335,13 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       else if (back) key = undefined;
       else if (key !== switches.jira.key) switches.jira.key = key?.trim().match(/^[a-z][a-z0-9_]+(?=-|$)/i)?.[0].toUpperCase();
       const { space, administers, code = "ferry-7Q2K", key: now, may_write: _, ...others } = switches.jira;
-      const there = { site: "strait-ferries.example", account: { name: "Brigade", address: "brigade-4k2m9x7qpd@serviceaccount.example" } };
+      const site = "strait-ferries.example";
+      const has = [...isFollowed(board).boards.map((one) => ({ ...one, ...switches.stands })), ...(isFollowed(board).boards.length > 0 ? (switches.others ?? []) : [])];
+      // As at the server, nothing but the site stands beside either of the two.
+      const here = back || another ? undefined : has.find(({ space: its }) => now && its?.key?.replace(/-\d+$/, "") === now);
+      if (here) return { site, here: { id: here.id, name: here.name } };
+      if (!back && has.length >= 10) return { site, most: 10 };
+      const there = { site, account: { name: "Brigade", address: "brigade-4k2m9x7qpd@serviceaccount.example" } };
       return space ? { ...there, space, ...(administers && { administers }) } : { ...there, code, ...(back ? { for_seconds: 0, seen_seconds: 4 } : now && { key: now, for_seconds: 0, seen_seconds: 4 }), ...others };
     },
     bring: (asks, board) => {
@@ -338,7 +350,10 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
         ownersJira(board);
         switches.spaceAsks.push(asks);
         const { id, name, key } = switches.jira!.space!;
-        if (isFollowed(board).boards.length > 0) return { boards: [id] };
+        if (isFollowed(board).boards.length > 0) {
+          if (isFollowed(board).boards[0]!.id !== id) (switches.others ??= []).push({ tool: "jira", id, name, link: `https://strait-ferries.example/browse/${key}`, by: you(board).id, since: new Date().toISOString(), is: "here", cards: 4, space: { key: `${key}-13`, for_some: 0, hidden: 0 }, read: new Date().toISOString() });
+          return { boards: [id] };
+        }
         const look = lookOf(switches.spaceLook ?? "epics", board, you(board).id, switches.app ?? built.app, switches.version, answers);
         const { numbers_from, there } = look.beside;
         const one: BoardFollowed = { tool: "jira", id, name, link: `https://${there!.site}/browse/${key}`, by: you(board).id, since: new Date().toISOString(), is: "arriving", cards: 0 };
@@ -366,12 +381,18 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       const now = Date.now();
       const stands = { read: new Date(now - 20_000).toISOString(), ...switches.stands };
       return {
-        ...others, now: new Date(now).toISOString(), ...(boards.length > 0 && came.length > 0 && { came }), ...(boards.length > 0 && colours && { colours }),
+        ...others, now: new Date(now).toISOString(), ...(boards[0]?.tool === "jira" && { most: 10 }), ...(boards.length > 0 && came.length > 0 && { came }), ...(boards.length > 0 && colours && { colours }),
         boards: boards.map((one) => (one.is === "here" ? { ...one, cards: one.cards + (stands.archived?.here ?? 0), ...stands } : held && one.is === "arriving" ? { ...one, held } : one)).concat(boards.length > 0 ? (switches.others ?? []) : []),
       };
     },
     pause: ({ is_paused, ...asks }, board) => {
       ownersOf(board, asks);
+      const beside = besideIt(asks.board);
+      if (beside) {
+        if (is_paused) beside.paused = { by: you(board).id, since: new Date().toISOString() };
+        else delete beside.paused;
+        return { paused: is_paused };
+      }
       const { paused: _, ...others } = switches.stands;
       switches.stands = is_paused ? { ...others, paused: { by: you(board).id, since: new Date().toISOString() } } : others;
       return { paused: is_paused };
@@ -410,11 +431,14 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
         if (switches.sends.length > 0) return { writes: false };
       }
       if (asks.tool === "jira") {
-        const { writes: had, ...others } = switches.stands;
+        const beside = besideIt(asks.board);
+        const { writes: had, ...others } = beside ?? switches.stands;
         const ends = others.space?.ends ?? [];
         if (is_on && [[done_to, false], [dropped_to, true]].some(([id, is]) => (id !== undefined || !is) && !ends.some((end) => end.id === id && end.is_dropped === is))) throw new Refused({ code: "invalid_input", message: "That is no status that ends work in this space.", retryable: false });
         // Another status alone keeps whose word it is, and since when.
-        switches.stands = { ...others, ...(is_on && { writes: { by: you(board).id, since: new Date().toISOString(), again_hours: 1, ...had, done_to: done_to!, dropped_to: dropped_to ?? null } }) };
+        const writes = is_on && { writes: { by: you(board).id, since: new Date().toISOString(), again_hours: 1, ...had, done_to: done_to!, dropped_to: dropped_to ?? null } };
+        if (beside) delete beside.writes, Object.assign(beside, writes);
+        else switches.stands = { ...others, ...writes };
         return { writes: is_on };
       }
       if (is_on && switches.noWrite) refuse("conflict", switches.noWrite, NO_WRITE[switches.noWrite]);
@@ -492,6 +516,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
         return { let_go: true };
       }
       if (boards.length === 0) return { let_go: true };
+      if (besideIt(asks.board)) return (switches.others = switches.others!.filter(({ id }) => id !== asks.board)), { let_go: true };
       const items = boards.reduce((sum, { cards }) => sum + cards, 0);
       followed.set(board.ref, { workspace: "", now: "", boards: [], ...(thereOf(board).tool === "jira" ? { let_go: 0, let_go_jira: items } : { let_go: items }), told: tells(board, "leaving", items) });
       return { let_go: true };

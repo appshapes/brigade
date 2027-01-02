@@ -1,6 +1,6 @@
 // What is different here of a Jira space that comes (work item 833), line by line as the look before it has them. The server says numbers.
 
-import type { LeftThere, LookAnswer, SpaceLooked, SpaceThere } from "../shapes.ts";
+import type { BoardFollowed, LeftThere, LookAnswer, SpaceLooked, SpaceThere } from "../shapes.ts";
 import { byNobody, count, differences, many, quoted, type Said } from "./look.ts";
 import { listed } from "./project.ts";
 
@@ -24,13 +24,22 @@ export function forSome(left: readonly LeftThere[], { for_some, hidden }: Pick<S
   return { is, what: `${capital(listed(what))} that only some may read`, then: `${is === 1 ? "stays" : "stay"} in Jira. There can also be comments${files ? " and files" : ""} that Jira does not show to Brigade, and we cannot count those.` };
 }
 
-/** `done`: the name of the list here for what is finished. `files`: those that stay, where files come. */
-export function differs(there: SpaceThere & Partial<Pick<SpaceLooked, "only_reads" | "project" | "ends">>, { boards, left, numbers_from: from }: Pick<LookAnswer["beside"], "boards" | "left" | "numbers_from">, done: string, files?: FilesStaying): Said[] {
+/** How a space comes that is not the first one here. `others`: those that are. */
+export function besideSaid(site: string, name: string, others: readonly Pick<BoardFollowed, "name" | "writes">[]): string {
+  const goes = others.filter(({ writes }) => writes);
+  const yes = goes.length === 0 ? "" : `, and your yes for ${goes.length === 1 ? goes[0]!.name : "the others"} does not count for it`;
+  return `This space of ${site} comes onto the same board as ${others.length === 1 ? others[0]!.name : `your ${count(others.length)} other spaces`}. It follows Jira after that: what changes there changes here. Nothing goes back to ${name} unless you allow it later${yes}.`;
+}
+
+/** `done`: the name of the list here for what is finished. `files`: those that stay, where files come. `other`: a key of another space that is here. */
+export function differs(there: SpaceThere & Partial<Pick<SpaceLooked, "only_reads" | "project" | "ends">>, { boards, left, numbers_from: from }: Pick<LookAnswer["beside"], "boards" | "left" | "numbers_from">, done: string, files?: FilesStaying, other?: string): Said[] {
   const said: Said[] = [];
   const says = (what: string, then: string) => said.push({ what, then });
   const isVersions = there.releases_are === "versions";
 
-  if (there.key) says("The keys stay.", `${there.key} is called that here too.${from === undefined ? "" : ` Work that is made here is numbered from ${from} on.`}`);
+  // Nobody sees the numbers that its work gets here.
+  if (there.key && other) says("The keys stay.", `${there.key} is called that here too. Each space counts from 1, so there can be ${other.replace(/\d+$/, "")}${/\d*$/.exec(there.key)![0]} as well, and the key says which is which.`);
+  else if (there.key) says("The keys stay.", `${there.key} is called that here too.${from === undefined ? "" : ` Work that is made here is numbered from ${from} on.`}`);
 
   const its = `has a project of its own here${there.project ? `, called ${quoted(there.project)}` : ""}.`;
   const project = `This space ${its}`;
