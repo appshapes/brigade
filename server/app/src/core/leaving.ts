@@ -7,7 +7,7 @@ import { letGoOf } from "./kept.ts";
 /** The account's id, by which the texts are kept too, and when it was pressed. Neither a name nor a text. */
 const KEY = "brigade-leaving";
 /** How long a press can be on its way. What is asked after that and answered says that it never arrived. */
-const ON_ITS_WAY = 20_000;
+export const ON_ITS_WAY = 60_000;
 
 const read = (): { id: string; at: number } | undefined => {
   try {
@@ -27,9 +27,15 @@ export function leaves(id: string): void {
   }
 }
 
+/** Nothing more comes of the press: they are signed out, or were told that they are not. */
+export const isSettled = (id: string): void => void (read()?.id === id && localStorage.removeItem(KEY));
+
+/** Whether a press is known whose end is not. */
+export const isLeaving = (): boolean => read() !== undefined;
+
 /** Lets go of what this person wrote here and did not send: in the browser's storage, and on every page that hears of it. */
 export function isGone(id: string): void {
-  if (read()?.id === id) localStorage.removeItem(KEY);
+  isSettled(id);
   letGoOf(id);
   const to = new BroadcastChannel("brigade-signed-out");
   to.postMessage(id);

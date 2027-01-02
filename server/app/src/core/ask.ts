@@ -1,7 +1,7 @@
 // One request to the server.
 
 import type { DoorRequests, Envelope, MeAnswer, Refusal, Requests } from "../shapes.ts";
-import { isGone, isHere, isRefused, leaves } from "./leaving.ts";
+import { isGone, isHere, isRefused, isSettled, leaves, ON_ITS_WAY } from "./leaving.ts";
 
 /** A request that was not done: the server's refusal, or no answer at all. */
 export class Failed extends Error {
@@ -102,23 +102,29 @@ export async function ask<Name extends keyof All>(
     throw new Failed(answer.error);
   }
   if (name === "me") isHere((answer.result as MeAnswer).account.id, asked);
-  else if (by !== undefined && name !== "sign-out") isHere(by, asked);
+  // These two a page asks for as long as it is open. Some others are answered whoever is signed in.
+  else if (by !== undefined && (name === "board" || name === "changes")) isHere(by, asked);
   return answer.result;
 }
 
 /**
  * Signs this page's person out, and lets go of what they wrote here and did not send, in every tab. It comes back once they are signed
- * out, also when the answer that says so was lost, and throws when they are not or nobody knows.
+ * out, also when the answer that says so was lost. It throws when they are not, when nobody knows, and when the server refused: they
+ * were signed out here before, so their texts go, and elsewhere nothing was done.
  */
 export async function signsOut(everywhere: boolean): Promise<void> {
   const id = account;
   if (id !== undefined) leaves(id);
   try {
     // Whoever closes the tab right after the press is signed out all the same.
-    await ask("sign-out", { everywhere }, undefined, true);
+    await ask("sign-out", { everywhere }, AbortSignal.timeout(ON_ITS_WAY), true);
   } catch (error) {
-    const isOver = (error: unknown) => error instanceof Failed && error.code === "unauthenticated";
-    if (!isOver(error) && !(await ask("me", {}, AbortSignal.timeout(20_000)).then((me) => me.account.id !== id, isOver))) throw error;
+    if (!(error instanceof Failed) || error.code !== unreached.code) throw error;
+    const isOver = await ask("me", {}, AbortSignal.timeout(20_000)).then(
+      () => (id !== undefined && isSettled(id), false),
+      (error: unknown) => error instanceof Failed && error.code === "unauthenticated",
+    );
+    if (!isOver) throw error;
   }
   if (id !== undefined) isGone(id);
 }

@@ -8,6 +8,7 @@
 import { keepsNothing } from "../core/keeps.ts";
 import { ask, Failed, isOf, signsOut } from "../core/ask.ts";
 import { dropOld, textsOf } from "../core/kept.ts";
+import { isLeaving } from "../core/leaving.ts";
 import type { LinkAnswer, MeAnswer, SignInAsk } from "../shapes.ts";
 import type { Draws } from "./drawing.ts";
 import { bold, copies, day, deeds, does, made, show, type Page } from "./parts.ts";
@@ -182,6 +183,8 @@ const isEnded = (is: string): boolean => ["link_used", "link_over", "link_ended"
 /** The page of a link: whose team it is for, and whom to sign in with. */
 async function join(): Promise<void> {
   let of: LinkAnswer;
+  // Somebody pressed "Sign out" and it is not known what came of it. It is found out before anybody signs in here.
+  if (isLeaving()) await ask("me", {}).catch(() => {});
   // One that was here a moment ago, on its way to a provider, is known to the server by the browser's cookie.
   const what: SignInAsk = mark ? { link: mark } : { again: true };
   try {
