@@ -5,7 +5,8 @@
 //!
 //! What may not be here is dropped where the answer is read, so that nothing behind this module can show it: an issue that only some may
 //! read, but for its number; the text of a comment for some only; a mail address. An issue that is left out can still be named by another
-//! one, which then has its key alone. The history is not read at all: Jira keeps in it what a comment said that somebody deleted.
+//! one, which then has its key alone. The history is asked for by field alone ([`history::OF`]): Jira keeps in it what a comment said that somebody
+//! deleted.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -16,6 +17,7 @@ use serde::Deserialize;
 use serde_json::Value;
 use serde_json::value::RawValue;
 
+use crate::back::Field as Of;
 use crate::releases::{OfOneKind, ReleasesHere};
 use crate::source::{
     Aside, Behind, Commenters, End, Given, Gone, GoneFiles, How, Is, Label, Line, Means, NotHere, Other,
@@ -23,6 +25,7 @@ use crate::source::{
     SourceTag, Stands, StaysThere, Takes, To, Tool, Uses, Wants, Was, Way, Ways, When, Writers,
 };
 use crate::trello::or_none;
+use crate::withheld::clean;
 
 /// A struct of members that may each be missing or `null`.
 macro_rules! members {
@@ -39,8 +42,11 @@ pub mod asks;
 mod copied;
 pub mod differs;
 mod files;
+pub mod history;
 pub mod names;
+pub mod places;
 pub mod text;
+mod tree;
 pub mod way;
 pub mod writes;
 
@@ -50,13 +56,20 @@ pub const JIRA: Tool = Tool {
     key: "jira",
     name: "Jira",
     takes: Takes {
-        // The rest is work item 838.
-        fields: &[crate::back::Field::List, crate::back::Field::State],
+        fields: &[
+            Of::Title,
+            Of::Text,
+            Of::Person,
+            Of::Tags,
+            Of::List,
+            Of::Place,
+            Of::State,
+        ],
+        // One starts where its workflow does, and whom Jira does not let have it would keep it from being made.
+        made_with: &[Of::Title, Of::Text],
         title: 255,
         text: 32_767,
         comment: Some(32_767),
-        // A text there has more in it than comes here, so each says for itself whether it came whole.
-        is_text_ours_to_write: false,
         people: Given::One,
         shows: |_, _, _| None,
         with_names: |_, text| text.to_owned(),
@@ -95,6 +108,10 @@ pub struct Answered<'a> {
     pub forms: &'a [&'a str],
     /// The comments of an issue with a file and a comment that only some may read, by its id, as [`asks::named_in`] has them.
     pub named: &'a [(&'a str, &'a str)],
+    /// Who changed what an issue says that something goes to, in pages.
+    pub history: &'a [&'a str],
+    /// When the space was read before, by our clock.
+    pub seen: Instant,
     /// What time it is there, where Jira said it.
     pub now: Option<Instant>,
 }
@@ -145,6 +162,7 @@ pub enum Part {
     Comments(usize),
     Forms(usize),
     Named(usize),
+    History(usize),
 }
 
 /// Which answer does not read as one of Jira's, and where in it.
@@ -165,6 +183,8 @@ pub struct Settled {
     /// The id of the one status that work goes to there when it ends here as done, and of the one when it ends as dropped. None: to none.
     pub to_done: Option<String>,
     pub to_dropped: Option<String>,
+    /// The id of the type that work from here gets there.
+    pub makes: Option<String>,
     /// Instead of what comes with the space, what was finished by then: all of it in part, and these whole, by their ids.
     pub past: Option<BTreeSet<String>>,
     /// The keys at the front of what is here ([`crate::copies::keys_here`]).
@@ -1041,7 +1061,8 @@ impl Kept {
         }
         let space = &self.space;
         self.issues.retain(|_, issue| space.has(issue));
-        let (board, missing, again) = self.board(&said, (highest.unwrap_or_default(), hidden));
+        let (mut board, missing, again) = self.board(&said, (highest.unwrap_or_default(), hidden));
+        board.deeds = history::deeds(answered.history, account, answered.seen)?;
         for issue in missing {
             self.issues.remove(&issue);
         }
@@ -1472,6 +1493,10 @@ impl Kept {
             releases: Some(releases),
             releases_are: Some(out),
             could_be_versions: out == ReleasesAre::Epics && has_versions,
+            makes: settled
+                .makes
+                .as_ref()
+                .map(|id| (id.clone(), called(&self.types, id))),
             releases_gone,
             ends: lists.ends,
             done_as: done_as.map(str::to_owned),
@@ -1495,6 +1520,12 @@ fn chosen<'a>(types: &'a [Type], id: Option<&String>) -> Option<&'a str> {
     let mut all = types.iter().flat_map(|one| &one.statuses);
     let status = all.find(|status| Some(&status.id) == id && status.is_done());
     status.map(|status| status.name.as_str())
+}
+
+/// What a type is called there; nothing for one that the space does not have any more.
+fn called(types: &[Type], id: &str) -> String {
+    let its = types.iter().find(|one| one.id == id);
+    its.map(|one| clean(&one.name).text).unwrap_or_default()
 }
 
 /// Where a step to a status leads here. One that ends work counts only where it was chosen for that, and by its name, because each type can

@@ -64,11 +64,17 @@ pub fn is_on(team: &Team, key: &str) -> bool {
 pub struct NotDone {
     pub why: Trouble,
     pub says: Option<String>,
+    /// Of a card that was not made: what somebody has to fill in on it, by the tool's names.
+    pub wants: Vec<String>,
 }
 
 impl From<Trouble> for NotDone {
     fn from(why: Trouble) -> Self {
-        Self { why, says: None }
+        Self {
+            why,
+            says: None,
+            wants: Vec::new(),
+        }
     }
 }
 
@@ -191,20 +197,24 @@ pub trait There: Send + Sync + 'static {
     /// # Errors
     /// `Busy`, `NotTaken`, `Gone` and `Refused` only where it is sure that no card was made: it is asked for again, or given up. Whatever
     /// can have made one all the same, such as an answer that did not come in time, is another one, and the card is looked for then.
-    fn makes(&self, write: &Write) -> impl Future<Output = Result<Option<Made>, Trouble>> + Send;
+    fn makes(&self, write: &Write) -> impl Future<Output = Result<Option<Made>, NotDone>> + Send;
 
     /// What a card that is asked for now for a work item can be found by there when the answer is lost: another one for each request. None
     /// for a tool that takes nothing of the kind: then [`Self::own_cards`] says what came of it.
     fn mark(&self, item: &str) -> Option<String>;
 
-    /// The card with that mark, wherever the account can see it, asked for on that board. None where there is none yet.
+    /// The card with that mark, wherever the account can see it, asked for on that board at that moment there. None where there is none yet.
     ///
     /// Once the request is a minute old, none is taken for the word that no card was made, and another is asked for.
     ///
     /// # Errors
     /// Also where it found none and cannot know that, such as a search that can be later than that: the card is then looked for again, and
     /// after ten minutes the work item says that it is not known.
-    fn marked(&self, board: &str, mark: &str) -> impl Future<Output = Result<Option<Made>, Trouble>> + Send;
+    fn marked(
+        &self,
+        asked: (&str, Moment),
+        mark: &str,
+    ) -> impl Future<Output = Result<Option<Made>, Trouble>> + Send;
 
     /// The account's own id.
     fn own_id(&self) -> impl Future<Output = Result<String, Trouble>> + Send;

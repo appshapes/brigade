@@ -162,7 +162,7 @@ function SpacesChanges({ answer, isYours }: { answer: FollowedAnswer; isYours: b
     <section aria-label="Changes made here">
       <h3>{goes.length > 0 ? `Changes made here go to ${whereTo(goes, answer.boards.length, "space")}` : "Changes made here stay here"}</h3>
       <p className="quiet">{goes.length > 0
-        ? "What is moved, commented on, ended or opened again here changes its work item there too, and everybody who can read that space there reads it."
+        ? "What is moved, written, assigned or ended here changes its work item there too, and everybody who can read that space there reads it."
         : `A work item that is moved or commented on here keeps its place in Jira.${isYours ? " You can let the changes go there too, for each space." : ""}`}</p>
       {here.length > 0 && <ul className="lines changes-of-many">{here.map((board) => <ToJira key={board.id} board={board} isYours={isYours} isOfMany />)}</ul>}
     </section>

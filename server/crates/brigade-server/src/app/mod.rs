@@ -183,6 +183,7 @@ fn of_a_board(name: &str) -> bool {
             | "take-back"
             | "write-back"
             | "may-write"
+            | "new-work-there"
             | "new-work"
             | "files-come"
             | "who-is"
@@ -277,8 +278,9 @@ pub struct App {
     follower: Arc<Follower>,
     /// The same for the spaces of Jira.
     follows_jira: Arc<Follower>,
-    /// What is remembered of Trello's boards over a stop. No card is made at Jira yet, so nobody asks for its own.
+    /// What is remembered of Trello's boards over a stop, and of Jira's spaces.
     disk: OnceLock<Arc<Disk>>,
+    jiras_disk: OnceLock<Arc<Disk>>,
     /// What puts cards right after the owner said that somebody there is somebody else.
     rights: Arc<Rights>,
     /// The server's account at Trello, where its operator set one up.
@@ -297,10 +299,17 @@ impl App {
 
     /// How the boards of a team stand that are here, by their ids there.
     fn stand(&self, team_ref: &str) -> HashMap<String, Standing> {
-        let asking = self.disk.get().map(|disk| &disk.asking);
-        let mut all = self.follower.stand(team_ref, asking);
-        all.extend(self.follows_jira.stand(team_ref, None));
+        let [trello, jira] = [&self.disk, &self.jiras_disk].map(|disk| disk.get().map(|disk| &disk.asking));
+        let mut all = self.follower.stand(team_ref, trello);
+        all.extend(self.follows_jira.stand(team_ref, jira));
         all
+    }
+
+    /// What is remembered over a stop of what a team follows in that tool.
+    fn disk_for(&self, of: &AtWork) -> Option<&Arc<Disk>> {
+        let all = [&self.disk, &self.jiras_disk];
+        all.into_iter()
+            .find_map(|disk| disk.get().filter(|disk| disk.tool == of.tool))
     }
 
     /// Has every board that is here be looked at now.
@@ -346,9 +355,12 @@ impl Reads for App {
     }
 
     async fn asked(&self, of: &AtWork) -> Result<Unsettled, Held> {
-        match self.disk.get().filter(|disk| disk.tool == of.tool) {
-            Some(disk) => follower::makes::asked(disk, self.trello_for(of).map(|trello| &**trello), of).await,
+        match self.disk_for(of) {
             None => Ok(Unsettled::default()),
+            Some(disk) if of.tool == Jira::TOOL => {
+                follower::makes::asked(disk, self.jira_for(of).map(|jira| &**jira), of).await
+            }
+            Some(disk) => follower::makes::asked(disk, self.trello_for(of).map(|trello| &**trello), of).await,
         }
     }
 
@@ -361,7 +373,7 @@ impl Reads for App {
     }
 
     async fn awaited(&self, engine: &Client, of: &AtWork) -> Result<Awaited, Stopped> {
-        match self.disk.get().filter(|disk| disk.tool == of.tool) {
+        match self.disk_for(of) {
             Some(disk) => follower::makes::awaited(disk, engine, of).await,
             None => Ok(Awaited::default()),
         }
@@ -757,6 +769,7 @@ impl App {
             follower: Arc::default(),
             follows_jira: Arc::default(),
             disk: OnceLock::new(),
+            jiras_disk: OnceLock::new(),
             rights: Arc::default(),
             files,
             trello: config.trello.map(|setting| Arc::new(Trello::new(setting))),
@@ -871,13 +884,15 @@ impl App {
         };
         let spaces = self.jira.as_ref().and_then(|jira| {
             let key = engine::key_for(&data, "prints of cards")?;
-            let disk = Disk::of::<Jira>(&data, key).map_err(|why| note(&why)).ok()?;
+            let disk = Arc::new(Disk::of::<Jira>(&data, key).map_err(|why| note(&why)).ok()?);
+            arrivals.knows(&disk);
+            let disk = Arc::clone(self.jiras_disk.get_or_init(|| disk));
             let with = With {
                 folds: Arc::clone(&folds),
                 engine: engine.clone(),
                 trello: Arc::clone(jira),
                 arrivals: Arc::clone(&arrivals),
-                disk: Arc::new(disk),
+                disk,
                 store: self.store.clone(),
             };
             Some(Arc::clone(&self.follows_jira).run(with, stopping.clone()))
@@ -1301,9 +1316,39 @@ impl App {
         if name == "may-write" {
             return Ok(jira.may_write(&space).await.map_err(trouble)?.to_string());
         }
+        if name == "new-work-there" {
+            return Ok(jira.new_work(&space).await.map_err(trouble)?.to_string());
+        }
+        let browser = browser(headers);
+        if name == "new-work" {
+            let new_as = asked.0.named_text("new_as")?;
+            // Whoever chooses a type alone says nothing of whether new work goes there: another owner can have stopped that meanwhile.
+            let is_on = match new_as.is_some() && !asked.0.present("is_on") {
+                true => None,
+                false => Some(asked.0.required_shape("is_on", "true or false")?),
+            };
+
+            if let Some(new_as) = &new_as {
+                let all = jira.new_work(&space).await.map_err(trouble)?;
+                let mut types = all["types"].as_array().into_iter().flatten();
+                // One that wants more than we have is none that anything from here can become.
+                if !types.any(|one| one["id"] == **new_as && one["wants"] == json!([])) {
+                    return Err(Error::refused_value(
+                        "new_as",
+                        "a type of work in this space that wants no more than a title and a description",
+                    ));
+                }
+            }
+            let of = ConnectionAsk::NewWork(browser, team_ref, tool.key, space, (is_on, new_as));
+            let stands = engine.connection(of).await?;
+            self.look();
+            return Ok(stands.to_string());
+        }
         let ends = EndsGoTo {
             done: asked.must("done_to")?,
             dropped: asked.0.named_text("dropped_to")?,
+            // Where Jira does not say, as of an account that may make nothing there, the owner chooses later.
+            new_as: jira.proposes(&space).await.unwrap_or_default(),
         };
         let its = self.stand(&team_ref).remove(&space).unwrap_or_default();
         let is_there = |id: &String| its.ends.iter().any(|end| end.id == *id);
@@ -1316,7 +1361,7 @@ impl App {
         if let Some(bar) = There::bars(jira.as_ref(), &space).await.map_err(trouble)? {
             return Err(bar.error(AT_JIRA));
         }
-        let of = ConnectionAsk::WriteBackTo(browser(headers), team_ref, tool.key, space, ends);
+        let of = ConnectionAsk::WriteBackTo(browser, team_ref, tool.key, space, ends);
         let stands = engine.connection(of).await?;
         self.look();
         Ok(stands.to_string())
@@ -1491,9 +1536,15 @@ impl App {
                 .folds
                 .act(engine, browser, (&team_ref, &act_id), does)
                 .await?;
-            if let Some(((item, asked_at), disk)) = over.zip(self.disk.get()) {
-                let disk = Arc::clone(disk);
-                follower::makes::is_made_anew(disk, team_ref, item, asked_at).await;
+            if let Some((item, asked_at)) = over {
+                // Only the one that asked for it knows it.
+                for disk in [&self.disk, &self.jiras_disk]
+                    .into_iter()
+                    .filter_map(OnceLock::get)
+                {
+                    let of = (team_ref.clone(), item.clone(), asked_at.clone());
+                    follower::makes::is_made_anew(Arc::clone(disk), of.0, of.1, of.2).await;
+                }
                 self.look();
             }
             return Ok(done);
@@ -1504,14 +1555,16 @@ impl App {
         // Trello's is the one that is not named.
         let tool = asked.tool()?;
         let is_jira = tool == AT_JIRA;
-        // No new work and no file goes there yet.
+        // No file goes there.
         let is_to_go = || matches!(asked.text("says").ok().flatten().as_deref(), Some("both" | "go"));
-        if is_jira && (matches!(name, "new-work" | "leave-there") || name == "files-come" && is_to_go()) {
+        if is_jira && (name == "leave-there" || name == "files-come" && is_to_go()) {
             return Err(Error::not_on());
         }
         // That no more goes there is said in one way for every tool, and also while it is off.
         let is_yes = || asked.0.required_shape::<bool>("is_on", "true or false");
-        if name == "may-write" || (name == "write-back" && is_jira && is_yes()?) {
+        if matches!(name, "may-write" | "new-work-there")
+            || (is_jira && (name == "new-work" || name == "write-back" && is_yes()?))
+        {
             return self
                 .changes_go_to_jira(engine, name, (team_ref, tool), asked, headers)
                 .await;
@@ -1680,7 +1733,8 @@ impl App {
         }
         if name == "new-work" {
             let is_on = asked.0.required_shape::<bool>("is_on", "true or false")?;
-            let of = ConnectionAsk::NewWork(browser, team_ref, tool.key, asked.must("board")?, is_on);
+            let is = (Some(is_on), None);
+            let of = ConnectionAsk::NewWork(browser, team_ref, tool.key, asked.must("board")?, is);
             let stands = engine.connection(of).await?;
             self.look();
             return Ok(stands.to_string());

@@ -5,7 +5,7 @@ import type { Shown } from "../core/store.ts";
 import type { Event, Found, FoundRequirement, Item, Wait } from "../shapes.ts";
 import { ask, sentence } from "../core/ask.ts";
 import { oneLine, TEXTS, without, type Act, type ActOn } from "../core/acts.ts";
-import { readBy, takesNew, usualOf } from "../core/goes-there.ts";
+import { readBy, takesNew, thereToo, usualOf } from "../core/goes-there.ts";
 import { ofProject, ofRequirement, onProject } from "../core/named.ts";
 import { releaseName, standingOf, underHeadings } from "../core/project.ts";
 import { above, boardThere, boardsThere, canGoOut, chosenOf, filtersOf, hasEnded, hasWords, isAsked, isByItsList, isOff, isUrgent, isWork, marked, NOBODY, NONE, onBoard, personNow, releaseOf, tally, toCome, waitsOf, withWait, type Many } from "../core/view.ts";
@@ -19,7 +19,7 @@ import { FileOver } from "./files.tsx";
 import { FromJira } from "./from-jira.tsx";
 import { FromTrello } from "./from-trello.tsx";
 import { Grows } from "./grows.tsx";
-import { notAsked, Onto, PickBoard, useBoards } from "./elsewhere.tsx";
+import { notAsked, Onto, PickBoard, toolHere, useBoards } from "./elsewhere.tsx";
 import { Icon } from "./icons.tsx";
 import { called, Dot, Face, ListMark, numbered, signed, standing, standWord, Tag, takenUpBy, Urgent, waitName } from "./looks.tsx";
 import { NameIt } from "./naming.tsx";
@@ -695,7 +695,7 @@ function Add({ roadmap: asRoadmap = false, list: given, under, serves, usually, 
           <Chip name="Assigned to" open={picker("assignee")} none={!who_}><Face name={who_} id={assignee} />{called(shown, who_) ?? "Nobody"}</Chip>
           <Chip name="Tags" open={picker("tag")} none={all.length === 0}>{all.length > 0 ? all.map((tag) => <Tag key={tag} tag={tag} />) : <><Icon is="tag" />Tags</>}</Chip>
           {!kind && <Chip name="Under the roadmap item" open={picker("roadmap")} none={!above_}><Icon is="goal" /><span className="cut">{above_ ? `${numbered(above_)} ${above_.title}` : "Roadmap item"}</span></Chip>}
-          {!kind && boards.length > 0 && <Chip name="Trello" open={(event) => setPicks({ is: "onto", at: atOf(event) })} none={!onto}><Icon is={onto ? "board" : "home"} /><span className="cut">{onto ? `On ${onto.name} too` : "Only here"}</span></Chip>}
+          {!kind && boards.length > 0 && <Chip name={toolHere(boards)} open={(event) => setPicks({ is: "onto", at: atOf(event) })} none={!onto}><Icon is={onto ? "board" : "home"} /><span className="cut">{onto ? thereToo(onto) : "Only here"}</span></Chip>}
         </div>
         {!kind && onto && <p className="quiet small who-reads" role="status">{readBy(onto, list)}</p>}
         <footer>

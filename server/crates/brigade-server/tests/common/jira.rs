@@ -25,15 +25,45 @@ pub const ACCOUNT: &str = "account-brigade";
 const ON_A_PAGE: usize = 4;
 
 /// The rights that the account can have in a space and that are asked for.
-const RIGHTS: [&str; 4] = [
+const RIGHTS: [&str; 7] = [
     "ADMINISTER_PROJECTS",
     "EDIT_ISSUES",
     "ADD_COMMENTS",
     "TRANSITION_ISSUES",
+    "SCHEDULE_ISSUES",
+    "ASSIGN_ISSUES",
+    "CREATE_ISSUES",
 ];
 
 /// What can be filled in on an issue as it is. The resolution is not among it: a step alone takes that.
 const TAKES: [&str; 5] = ["summary", "description", "duedate", "fixVersions", "assignee"];
+
+/// What can be asked of the history here: it has more, such as what a comment said that somebody deleted.
+const HISTORY: [&str; 3] = ["summary", "description", "assignee"];
+
+/// The field that the made-up spaces have the rank in.
+const RANK: &str = "customfield_10019";
+
+fn rank_of(issue: &Value) -> String {
+    let rank = issue["fields"][RANK].as_str().unwrap();
+    rank.trim_start_matches("0|").trim_end_matches(':').to_owned()
+}
+
+/// A rank between two, the second of which can be none for the end.
+fn between(lo: &str, mut hi: Option<&str>) -> String {
+    let at = |rank: &str, nth: usize| rank.chars().nth(nth).map_or(0, |one| one.to_digit(36).unwrap());
+    let mut rank = String::new();
+    for nth in 0.. {
+        let (low, high) = (at(lo, nth), hi.map_or(36, |hi| at(hi, nth)));
+        let is = if high > low + 1 { (low + high) / 2 } else { low };
+        rank.push(char::from_digit(is, 36).unwrap());
+        if is > low {
+            break;
+        }
+        hi = hi.filter(|_| high == low);
+    }
+    rank
+}
 
 /// One made-up space.
 pub struct Space {
@@ -49,8 +79,12 @@ pub struct Space {
     changed: BTreeMap<String, Instant>,
     /// The steps that are open from where an issue stands, by its id, each with what its form asks for.
     steps: BTreeMap<String, Vec<Value>>,
+    /// Who changed the title or the text of an issue, by its id, and what it was: the newest first.
+    history: BTreeMap<String, Vec<Value>>,
     /// How often something was changed in it.
     times: u32,
+    /// What the account put on the issues that it made, each with the id of its issue and with when.
+    made: Vec<(String, Value, Instant)>,
     /// How many issues were moved away of which it does not say so yet.
     moved: i64,
     /// Whether the account cannot open it any more.
@@ -89,12 +123,21 @@ pub struct There {
     pub administers: bool,
     /// The one right to change work that the account does not have, in every space.
     pub lacks: Option<&'static str>,
+    /// The account of somebody whom it lets have no work.
+    pub lets_not: Option<&'static str>,
     /// Whether the id may write at all.
     pub writes: bool,
     /// What the next things that it is told get in place of being done, the first one first.
     pub refuses: Vec<Said>,
     /// So many of them are done, and no answer comes.
     pub loses: usize,
+    /// What a new issue wants filled in beside its title, by its name, and whom it is given to when nobody says it.
+    pub wants: Option<&'static str>,
+    pub gives_to: Option<&'static str>,
+    /// So many more searches do not find what the account made.
+    pub finds_late: usize,
+    /// What somebody writes into an issue in the moment before the next title or text from here is taken, one after the other.
+    pub writes_before: Vec<Value>,
     /// Whether what it is told to do has no answer for now.
     pub holds: bool,
     /// How many of the next counts of a space are one too many.
@@ -148,7 +191,9 @@ impl Space {
             older,
             changed: BTreeMap::new(),
             steps: BTreeMap::new(),
+            history: BTreeMap::new(),
             times: 0,
+            made: Vec::new(),
             moved: 0,
             is_shut: false,
         }
@@ -161,12 +206,24 @@ impl Space {
     }
 
     /// Somebody does something to an issue, by its id.
-    fn edits(&mut self, id: &str, minutes: u64, does: impl FnOnce(&mut Value)) {
+    fn edits(&mut self, (by, id): (&str, &str), minutes: u64, does: impl FnOnce(&mut Value)) {
         let issue = { self.issues.iter_mut() }.find(|issue| issue["id"] == id);
         let fields = &mut issue.unwrap()["fields"];
+        let was = HISTORY.map(|name| (name, fields[name].clone()));
         does(fields);
         // Jira says it to a thousandth of a second, and two changes never have one time.
         self.times += 1;
+        for (name, was) in was.into_iter().filter(|(name, was)| fields[name] != *was) {
+            let was = match &was {
+                Value::String(_) | Value::Null => was,
+                who if name == "assignee" => who["displayName"].clone(),
+                text => json!(words_of(text)),
+            };
+            let change = json!({"id": format!("88{}", self.times), "created": now() * 1000 + i64::from(self.times % 1_000),
+                "author": {"accountId": by, "displayName": "Kim of the quay", "emailAddress": "kim@quay.example"},
+                "items": [{"field": name, "fieldId": name, "fieldtype": "jira", "fromString": was, "toString": "…"}]});
+            self.history.entry(id.to_owned()).or_default().insert(0, change);
+        }
         fields["updated"] = json!(now_there().replace(".000", &format!(".{:03}", self.times % 1_000)));
         let at = Instant::now().checked_sub(Duration::from_secs(minutes * 60));
         self.changed.insert(id.to_owned(), at.unwrap());
@@ -297,30 +354,46 @@ fn goes_to(fields: &mut Value, status: &Value) {
     fields["status"] = status.clone();
 }
 
-/// Whether a text is one that Jira takes, of those that we write: paragraphs of words and breaks, with no word that is empty and no member
-/// that it does not know.
+/// Whether a text is one that Jira takes, of those that we write: as the real one answered (`.context/plans/jira-sync.md`, section 12).
 fn is_text(text: &Value) -> bool {
-    let has = |of: &Value, names: &[&str]| {
-        of.as_object()
-            .is_some_and(|of| of.len() == names.len() && names.iter().all(|name| of.contains_key(*name)))
-    };
-    let all = |of: &Value, is: &dyn Fn(&Value) -> bool| {
-        of["content"]
-            .as_array()
-            .is_some_and(|all| !all.is_empty() && all.iter().all(is))
-    };
-    let is_word = |of: &Value| match of["type"].as_str() {
-        Some("hardBreak") => has(of, &["type"]),
-        Some("text") => {
-            has(of, &["type", "text"]) && of["text"].as_str().is_some_and(|text| !text.is_empty())
+    text["type"] == "doc" && text["version"] == 1 && text["content"].is_array() && is_taken(text)
+}
+
+fn is_taken(of: &Value) -> bool {
+    let is = |of: &Value| of["type"].as_str().unwrap_or_default().to_owned();
+    let inner: Vec<&Value> = of["content"].as_array().into_iter().flatten().collect();
+    let (words, blocks) = (
+        ["text", "hardBreak"],
+        ["paragraph", "bulletList", "orderedList", "codeBlock"],
+    );
+    let takes: Vec<&str> = match is(of).as_str() {
+        "doc" => { blocks.into_iter() }
+            .chain(["taskList", "heading", "blockquote", "rule", "table"])
+            .collect(),
+        "paragraph" | "heading" | "taskItem" => words.to_vec(),
+        "codeBlock" => vec!["text"],
+        "bulletList" | "orderedList" => vec!["listItem"],
+        "taskList" => vec!["taskItem", "taskList"],
+        "listItem" => blocks.into_iter().chain(["taskList"]).collect(),
+        "blockquote" => blocks.to_vec(),
+        "table" => vec!["tableRow"],
+        "tableRow" => vec!["tableHeader", "tableCell"],
+        "tableHeader" | "tableCell" => vec!["paragraph"],
+        "hardBreak" | "rule" => Vec::new(),
+        "text" => {
+            let marks: Vec<String> = { of["marks"].as_array().into_iter().flatten() }.map(is).collect();
+            let is_alone = |mark: &String| ["code", "link"].contains(&mark.as_str());
+            let is_code = marks.iter().any(|mark| mark == "code");
+            return of["text"].as_str().is_some_and(|text| !text.is_empty())
+                && (!is_code || marks.iter().all(is_alone));
         }
-        _ => false,
+        _ => return false,
     };
-    let is_block =
-        |of: &Value| has(of, &["type", "content"]) && of["type"] == "paragraph" && all(of, &is_word);
-    has(text, &["type", "version", "content"])
-        && (&text["type"], &text["version"]) == (&json!("doc"), &json!(1))
-        && all(text, &is_block)
+    { inner.iter() }.all(|one| takes.contains(&is(one).as_str()) && is_taken(one))
+}
+
+fn issue_of<'a>(space: &'a Space, id: &str) -> &'a Value {
+    space.issues.iter().find(|issue| issue["id"] == id).unwrap()
 }
 
 /// An issue with the fields that were asked for alone.
@@ -371,10 +444,13 @@ impl There {
             _ => {}
         }
         let (method, path) = named.split_once(' ').unwrap();
-        let path = path.strip_prefix(&format!("/ex/jira/{SITE}/rest/api/")).unwrap();
-        let (is_older, path) = path
-            .strip_prefix("2/")
-            .map_or_else(|| (false, path.strip_prefix("3/").unwrap()), |path| (true, path));
+        let path = path.strip_prefix(&format!("/ex/jira/{SITE}/rest/")).unwrap();
+        let (is_older, path) = match path.strip_prefix("api/2/") {
+            Some(path) => (true, path),
+            // The order of issues is asked of another part of Jira.
+            None if path == "agile/1.0/issue/rank" => (false, "rank"),
+            None => (false, path.strip_prefix("api/3/").unwrap()),
+        };
         // The plan of the site takes a right that an id of ours does not have, and a real Jira refused it with this.
         let is_closed = path == "instance/license" || self.closed.is_some_and(|part| path.contains(part));
         if is_closed || asked.header("authorization") != Some(&format!("Bearer {}", self.pass())) {
@@ -401,6 +477,19 @@ impl There {
             (method, path.split('/').collect::<Vec<_>>().as_slice())
         {
             return self.told(id, what, &asked.json());
+        }
+        if (method, path) == ("POST", "issue") {
+            return self.made(&asked.json());
+        }
+        if let ("PUT", ["issue", id]) = (method, path.split('/').collect::<Vec<_>>().as_slice()) {
+            return self.told(id, "fields", &asked.json());
+        }
+        if (method, path) == ("PUT", "rank") {
+            let all = asked.json();
+            let [id] = all["issues"].as_array().unwrap().as_slice() else {
+                panic!("one goes at a time");
+            };
+            return self.told(id.as_str().unwrap(), "rank", &all);
         }
         match (method, path.split('/').collect::<Vec<_>>().as_slice()) {
             ("GET", ["project", "search"]) if of_query(asked, "expand") == Some("description") => {
@@ -457,6 +546,35 @@ impl There {
                 let says = json!({"errorMessages": [format!("No project could be found with id '{id}'.")]});
                 Said::json(404, &says)
             }
+            ("GET", ["issue", "createmeta", ..]) if self.lacks == Some("CREATE_ISSUES") => {
+                let says = json!({"errorMessages": ["You cannot create work items in this space."]});
+                Said::json(400, &says)
+            }
+            ("GET", ["issue", "createmeta", id, "issuetypes"]) => {
+                let types = self.space(id).unwrap().statuses.as_array().unwrap().iter();
+                let of = |one: &Value| {
+                    let (name, is_sub) = (one["name"].as_str().unwrap(), one["subtask"] == true);
+                    let level = i64::from(name == "Epic") - i64::from(is_sub);
+                    json!({"id": one["id"], "name": name, "subtask": is_sub, "hierarchyLevel": level})
+                };
+                page(asked, &types.map(of).collect::<Vec<_>>(), "issueTypes")
+            }
+            ("GET", ["issue", "createmeta", id, "issuetypes", _]) => {
+                assert!(self.space(id).is_some());
+                let field = |id: &str, name: &str, is_required: bool, has_default: bool| json!({"fieldId": id, "name": name, "required": is_required, "hasDefaultValue": has_default});
+                let mut all = vec![
+                    field("summary", "Summary", true, false),
+                    field("issuetype", "Work type", true, false),
+                    field("project", "Space", true, false),
+                    field("reporter", "Reporter", true, true),
+                    field("labels", "Labels", false, false),
+                ];
+                all.extend(
+                    self.wants
+                        .map(|name| field("customfield_10044", name, true, false)),
+                );
+                page(asked, &all, "fields")
+            }
             ("GET", ["project", id, "statuses"]) => Said::json(200, &self.space(id).unwrap().statuses),
             ("GET", ["project", id, "version"]) => {
                 let mut versions = self.space(id).unwrap().versions.clone();
@@ -478,6 +596,7 @@ impl There {
                 Said::json(503, &json!({}))
             }
             ("POST", ["issue", "bulkfetch"]) => self.whole(&asked.json()),
+            ("POST", ["changelog", "bulkfetch"]) => self.history(&asked.json()),
             ("GET", ["issue", id]) => self.by_itself(id, asked),
             ("GET", ["issue", id, "comment"]) => {
                 assert_eq!(of_query(asked, "orderBy"), Some("created"));
@@ -522,7 +641,16 @@ impl There {
         if !self.refuses.is_empty() {
             return self.refuses.remove(0);
         }
-        let right = if what == "comment" { RIGHTS[2] } else { RIGHTS[3] };
+        let right = match what {
+            "fields" => RIGHTS[1],
+            "comment" => RIGHTS[2],
+            "rank" => RIGHTS[4],
+            _ => RIGHTS[3],
+        };
+        let before = match what {
+            "fields" => std::mem::take(&mut self.writes_before),
+            _ => Vec::new(),
+        };
         let steps = self.steps(&json!({"id": id}));
         let its = self.spaces.iter_mut().filter(|space| !space.is_shut);
         let space = { its }.find(|space| space.issues.iter().any(|issue| issue["id"] == id));
@@ -530,7 +658,82 @@ impl There {
             let says = "Issue does not exist or you do not have permission to see it.";
             return Said::json(404, &json!({"errorMessages": [says], "errors": {}}));
         };
-        let done = if what == "comment" {
+        let done = if what == "rank" {
+            let (after, before) = (&asked["rankAfterIssue"], &asked["rankBeforeIssue"]);
+            assert!(asked.as_object().unwrap().len() == 2 && after.is_null() != before.is_null());
+            let of = |one: &Value| rank_of(space.issues.iter().find(|issue| issue["id"] == *one).unwrap());
+            let mut all: Vec<String> = { space.issues.iter() }
+                .filter(|issue| issue["id"] != id)
+                .map(rank_of)
+                .collect();
+            all.sort_unstable();
+            let (lo, hi) = match after.is_null() {
+                true => (
+                    all.iter().rev().find(|one| **one < of(before)).cloned(),
+                    Some(of(before)),
+                ),
+                false => (Some(of(after)), all.iter().find(|one| **one > of(after)).cloned()),
+            };
+            let rank = between(&lo.unwrap_or_default(), hi.as_deref());
+            space.edits((ACCOUNT, id), 0, |fields| {
+                fields[RANK] = json!(format!("0|{rank}:"))
+            });
+            Said::text(204, "")
+        } else if let Some(turns) = asked["update"]["labels"].as_array() {
+            assert!(asked.as_object().unwrap().len() == 1 && !turns.is_empty());
+            space.edits((ACCOUNT, id), 0, |fields| {
+                let mut all = fields["labels"].as_array().cloned().unwrap_or_default();
+                for turn in turns {
+                    let (does, label) = turn.as_object().unwrap().iter().next().unwrap();
+                    all.retain(|had| had != label);
+                    match does.as_str() {
+                        "add" => all.push(label.clone()),
+                        "remove" => {}
+                        other => panic!("{other} is nothing that a label takes"),
+                    }
+                }
+                fields["labels"] = json!(all);
+            });
+            Said::text(204, "")
+        } else if let Some(who) = asked["fields"].get("assignee") {
+            assert_eq!(
+                asked["fields"].as_object().unwrap().len(),
+                1,
+                "it can be refused by itself"
+            );
+            let id_of = who["accountId"].as_str();
+            let may_not = self.lacks == Some("ASSIGN_ISSUES");
+            if may_not || id_of.is_some() && id_of == self.lets_not {
+                let says = format!("User '{}' cannot be assigned issues.", id_of.unwrap_or_default());
+                return Said::json(400, &json!({"errorMessages": [], "errors": {"assignee": says}}));
+            }
+            let who = id_of.map(|one| json!({"accountId": one, "accountType": "atlassian", "active": true, "displayName": one}));
+            space.edits((ACCOUNT, id), 0, |fields| fields["assignee"] = json!(who));
+            Said::text(204, "")
+        } else if what == "fields" {
+            let fields = asked["fields"].as_object().unwrap();
+            let is_one = |(name, value): (&String, &Value)| match name.as_str() {
+                "summary" => {
+                    { value.as_str() }.is_some_and(|title| !title.is_empty() && !title.contains('\n'))
+                }
+                "description" => is_text(value),
+                _ => false,
+            };
+            if asked.as_object().unwrap().len() != 1 || fields.is_empty() || !fields.iter().all(is_one) {
+                let errors = json!({"description": "Operation value must be an Atlassian Document"});
+                return Said::json(400, &json!({"errorMessages": [], "errors": errors}));
+            }
+            let writes = |into: &mut Value, all: &Value| {
+                for (name, value) in all.as_object().unwrap() {
+                    into[name] = value.clone();
+                }
+            };
+            for before in before {
+                space.edits(("somebody", id), 0, |into| writes(into, &before));
+            }
+            space.edits((ACCOUNT, id), 0, |into| writes(into, &asked["fields"]));
+            Said::text(204, "")
+        } else if what == "comment" {
             let text = &asked["body"];
             if asked.as_object().unwrap().len() != 1 || !is_text(text) {
                 let errors = json!({"comment": "Comment body is not valid!"});
@@ -545,7 +748,7 @@ impl There {
             if let Some(all) = space.comments.get_mut(id) {
                 all.push(note.clone());
             }
-            space.edits(id, 0, |fields| {
+            space.edits((ACCOUNT, id), 0, |fields| {
                 let its = &mut fields["comment"];
                 its["total"] = (its["total"].as_u64().unwrap_or(0) + 1).into();
                 match its["comments"].as_array_mut() {
@@ -562,7 +765,7 @@ impl There {
                 let says = "It seems that you have tried to perform a workflow operation that is not valid for its current state.";
                 return Said::json(400, &json!({"errorMessages": [says], "errors": {}}));
             };
-            space.edits(id, 0, |fields| goes_to(fields, &step["to"]));
+            space.edits((ACCOUNT, id), 0, |fields| goes_to(fields, &step["to"]));
             Said::text(204, "")
         };
         if self.loses > 0 {
@@ -572,8 +775,11 @@ impl There {
         done
     }
 
-    fn rows(&self, asked: &Value) -> Said {
+    fn rows(&mut self, asked: &Value) -> Said {
         let jql = asked["jql"].as_str().unwrap();
+        if jql.contains("creator = currentUser()") {
+            return self.own_ones(asked, jql);
+        }
         let id = jql
             .strip_prefix("project = ")
             .and_then(|rest| rest.split(' ').next());
@@ -601,6 +807,114 @@ impl There {
             body["nextPageToken"] = format!("from {next}").into();
         }
         Said::json(200, &body)
+    }
+
+    /// What the account made in a space in the last so many minutes, each with the property that was asked for.
+    fn own_ones(&mut self, asked: &Value, jql: &str) -> Said {
+        let id = jql.strip_prefix("project = ").unwrap().split(' ').next().unwrap();
+        let (_, minutes) = jql.split_once("created >= -").unwrap();
+        let minutes: u64 = minutes.split_once('m').unwrap().0.parse().unwrap();
+        let property = asked["properties"][0].as_str().unwrap().to_owned();
+        let is_late = self.finds_late > 0;
+        self.finds_late = self.finds_late.saturating_sub(1);
+        let space = self.space(id).unwrap();
+        let mut found = Vec::new();
+        for (id, mark, at) in space.made.iter().rev().filter(|_| !is_late) {
+            let issue = space.issues.iter().find(|issue| issue["id"] == *id);
+            if let Some(issue) = issue.filter(|_| at.elapsed().as_secs() <= minutes * 60) {
+                found.push(json!({"id": id, "key": issue["key"], "fields": {}, "properties": {property.clone(): mark}}));
+            }
+        }
+        Said::json(200, &json!({"issues": found, "isLast": true}))
+    }
+
+    /// The issue that it is told to make.
+    fn made(&mut self, asked: &Value) -> Said {
+        if !self.writes {
+            let says = json!({"code": 401, "message": "Unauthorized; scope does not match"});
+            return Said::json(401, &says);
+        }
+        if !self.refuses.is_empty() {
+            return self.refuses.remove(0);
+        }
+        let refused = |errors: Value| Said::json(400, &json!({"errorMessages": [], "errors": errors}));
+        if self.lacks == Some("CREATE_ISSUES") {
+            return refused(json!({"project": "You cannot create work items in this space."}));
+        }
+        if let Some(name) = self.wants {
+            return refused(json!({"customfield_10044": format!("{name} is required.")}));
+        }
+        let fields = asked["fields"].as_object().unwrap();
+        let known = ["project", "issuetype", "summary", "description"];
+        assert!(
+            fields.keys().all(|name| known.contains(&name.as_str())),
+            "{asked}"
+        );
+        assert!(fields.get("description").is_none_or(is_text));
+        let [property] = asked["properties"].as_array().unwrap().as_slice() else {
+            panic!("it is found by one mark");
+        };
+        let to = self.gives_to.map(
+            |one| json!({"accountId": one, "accountType": "atlassian", "active": true, "displayName": one}),
+        );
+        let space = { self.spaces.iter_mut() }.find(|space| space.about["id"] == fields["project"]["id"]);
+        let space = space.unwrap();
+        let of =
+            { space.statuses.as_array().unwrap().iter() }.find(|one| one["id"] == fields["issuetype"]["id"]);
+        let of = of.unwrap().clone();
+        let mut ids =
+            { space.issues.iter() }.map(|issue| issue["id"].as_str().unwrap().parse::<u64>().unwrap());
+        let id = (ids.by_ref().max().unwrap() + 1).to_string();
+        let key = format!(
+            "{}-{}",
+            space.about["key"].as_str().unwrap(),
+            500 + space.issues.len()
+        );
+        let last = space.issues.iter().map(rank_of).max().unwrap();
+        // It has all the fields that the others have, and nothing in them.
+        let mut its = space.issues[0]["fields"].clone();
+        for (_, value) in its.as_object_mut().unwrap() {
+            *value = if value.is_array() { json!([]) } else { Value::Null };
+        }
+        let own =
+            json!({"accountId": ACCOUNT, "accountType": "app", "active": true, "displayName": "Brigade"});
+        let status = of["statuses"][0].clone();
+        let now = now_there();
+        let has = json!({
+            "project": space.issues[0]["fields"]["project"],
+            "issuetype": {"id": of["id"], "name": of["name"], "subtask": false, "hierarchyLevel": 0},
+            "summary": fields["summary"],
+            "description": fields.get("description"),
+            "status": status,
+            "statusCategory": status["statusCategory"],
+            "assignee": to,
+            "creator": own,
+            "reporter": own,
+            "comment": {"comments": [], "maxResults": 20, "total": 0, "startAt": 0},
+            "created": now,
+            "updated": now,
+            "statuscategorychangedate": now,
+            RANK: format!("0|{}:", between(&last, None)),
+        });
+        its.as_object_mut()
+            .unwrap()
+            .extend(has.as_object().unwrap().clone());
+        space
+            .issues
+            .insert(0, json!({"id": id, "key": key, "fields": its}));
+        space.changed.insert(id.clone(), Instant::now());
+        space
+            .made
+            .push((id.clone(), property["value"].clone(), Instant::now()));
+        space.has_changed(1);
+        if self.loses > 0 {
+            self.loses -= 1;
+            return Said::lost();
+        }
+        Said::json(
+            201,
+            &json!({"id": id, "key": key, "self": "https://strait-ferries.example/the-issue"}),
+        )
     }
 
     fn whole(&mut self, asked: &Value) -> Said {
@@ -633,10 +947,56 @@ impl There {
         )
     }
 
+    /// Who changed those fields of those issues, a few changes on a page. An issue that has none is left out.
+    fn history(&self, asked: &Value) -> Said {
+        let (ids, fields) = (&asked["issueIdsOrKeys"], &asked["fieldIds"]);
+        let fields = fields.as_array().unwrap();
+        assert!(!fields.is_empty() && fields.iter().all(|one| HISTORY.iter().any(|name| one == name)));
+        let open = self.spaces.iter().filter(|space| !space.is_shut);
+        let all: Vec<(&String, &Value)> = open
+            .flat_map(|space| &space.history)
+            .filter(|(id, _)| ids.as_array().unwrap().contains(&json!(id)))
+            .flat_map(|(id, changes)| changes.iter().map(move |change| (id, change)))
+            .collect();
+        let from: usize = asked["nextPageToken"]
+            .as_str()
+            .map_or(0, |next| next.parse().unwrap());
+        let mut logs: Vec<Value> = Vec::new();
+        for (id, change) in all.iter().skip(from).take(ON_A_PAGE) {
+            match logs.last_mut().filter(|log| log["issueId"] == **id) {
+                Some(log) => log["changeHistories"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push((*change).clone()),
+                None => logs.push(json!({"issueId": id, "changeHistories": [change]})),
+            }
+        }
+        let mut body = json!({"issueChangeLogs": logs});
+        if from + ON_A_PAGE < all.len() {
+            body["nextPageToken"] = (from + ON_A_PAGE).to_string().into();
+        }
+        Said::json(200, &body)
+    }
+
     fn steps(&self, issue: &Value) -> Vec<Value> {
         let id = issue["id"].as_str().unwrap();
-        let its = self.spaces.iter().find_map(|space| space.steps.get(id));
-        its.cloned().unwrap_or_default()
+        if let Some(its) = self.spaces.iter().find_map(|space| space.steps.get(id)) {
+            return its.clone();
+        }
+        // From one that the account made every status of its type is one step away, which has that status's id.
+        let Some(space) = { self.spaces.iter() }.find(|space| space.made.iter().any(|(one, ..)| one == id))
+        else {
+            return Vec::new();
+        };
+        let fields = &issue_of(space, id)["fields"];
+        let types = space.statuses.as_array().unwrap().iter();
+        let of = { types }
+            .find(|one| one["id"] == fields["issuetype"]["id"])
+            .unwrap();
+        { of["statuses"].as_array().unwrap().iter() }
+            .filter(|to| to["id"] != fields["status"]["id"])
+            .map(|to| json!({"id": to["id"], "name": "A step", "to": to, "hasScreen": false, "fields": {}}))
+            .collect()
     }
 
     /// An issue that is asked for by itself, with the forms of its steps.
@@ -687,9 +1047,9 @@ impl Jira {
                 let at = date(now() + its.ahead);
                 its.answer(asked).with("date", &at)
             };
-            let is_told = asked.named().starts_with("POST ")
+            let is_told = ["POST ", "PUT "].iter().any(|one| asked.named().starts_with(one))
                 && !asked.target().contains("bulkfetch")
-                && asked.target().contains("/issue/");
+                && asked.target().contains("/issue");
             while is_told && its.lock().unwrap().holds {
                 std::thread::sleep(Duration::from_millis(5));
             }
@@ -738,6 +1098,17 @@ impl Jira {
         self.with(|there| there.spaces[nth].issue(key)["fields"].clone())
     }
 
+    /// The keys of the issues with that title, the newest first.
+    #[allow(dead_code, reason = "the follower's tests alone look at it")]
+    pub fn titled(&self, nth: usize, title: &str) -> Vec<String> {
+        self.with(|there| {
+            let all = there.spaces[nth].issues.iter();
+            let its = all.filter(|issue| issue["fields"]["summary"] == title);
+            its.map(|issue| issue["key"].as_str().unwrap().to_owned())
+                .collect()
+        })
+    }
+
     /// Somebody changes an issue.
     pub fn edit(&self, nth: usize, key: &str, does: impl FnOnce(&mut Value)) {
         self.edit_late(nth, key, 0, does);
@@ -748,7 +1119,7 @@ impl Jira {
         self.with(|there| {
             let space = &mut there.spaces[nth];
             let id = space.issue(key)["id"].as_str().unwrap().to_owned();
-            space.edits(&id, minutes, does);
+            space.edits(("somebody", &id), minutes, does);
         });
     }
 

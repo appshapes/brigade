@@ -72,13 +72,21 @@ pub fn of_files(name: &str) -> SourceBoard {
         forms: &[],
         named: &named,
         now: None,
+        ..Answered::default()
     };
     read(&answered, ACCOUNT, &Settled::default(), read_at()).unwrap()
 }
 
 async fn of_jira(at: &StandIn, calls: &Calls) -> Result<SourceBoard, Trouble> {
     let (settled, count) = (Settled::default(), AtomicUsize::new(0));
-    let whole = whole(calls, at.id(0), &settled, read_at(), &count).await?;
+    let whole = whole(
+        calls,
+        at.id(0),
+        (&settled, read_at()),
+        (&BTreeSet::new(), read_at()),
+        &count,
+    )
+    .await?;
     let (space, _) = whole.space(&settled, read_at())?;
     assert!(count.load(Ordering::Relaxed) >= space.cards.len());
     Ok(space)
@@ -208,7 +216,7 @@ async fn jira_is_left_alone_for_as_long_as_it_wants() {
 async fn what_jira_is_told_goes_once() {
     let (at, calls) = started(&["versions"]);
     at.with(|there| there.writes = true);
-    let note = Asks.comment("1004104", "It is ready.").unwrap();
+    let note = Asks::default().comment("1004104", "It is ready.").unwrap();
     let told = |at: &StandIn| at.count("issue/1004104/comment");
     let busy = Said::json(429, &json!({})).with("Retry-After", "1");
     let cannot = json!({"errorMessages": [], "errors": {"comment": "Not  now."}});
@@ -233,6 +241,7 @@ async fn what_jira_is_told_goes_once() {
         let is = is.map_err(|(why, says)| NotDone {
             why,
             says: says.map(str::to_owned),
+            ..NotDone::from(why)
         });
         assert_eq!(calls.tells(&note).await, is);
         assert_eq!(told(&at) - before, times, "{is:?}");
@@ -263,7 +272,14 @@ async fn whoever_waits_while_the_server_is_not_let_in_has_the_same_answer() {
 async fn a_space_that_the_account_cannot_open_is_not_there() {
     let (at, calls) = started(&["one-hidden"]);
     let count = AtomicUsize::new(0);
-    let read = whole(&calls, 99, &Settled::default(), read_at(), &count).await;
+    let read = whole(
+        &calls,
+        99,
+        (&Settled::default(), read_at()),
+        (&BTreeSet::new(), read_at()),
+        &count,
+    )
+    .await;
     assert_eq!(read.err(), Some(Trouble::Gone));
     assert_eq!((at.count("search/jql"), at.count("bulkfetch")), (0, 0));
 }
@@ -506,6 +522,19 @@ async fn brigade_only_reads_where_its_account_or_its_id_may_do_no_more() {
         // That Jira does not say it is no answer.
         at.with(|there| there.closed = Some("mypermissions"));
         assert_eq!(jira.bars(&quay).await, Err(Trouble::Refused));
+    }
+    // Without one of these the rest goes all the same, and the page says what does not.
+    for (lacks, says) in [
+        ("ASSIGN_ISSUES", Some(vec!["assign"])),
+        ("CREATE_ISSUES", Some(vec!["make"])),
+        ("SCHEDULE_ISSUES", None),
+    ] {
+        let (at, jira) = way_in();
+        at.with(|there| (there.lacks, there.writes) = (Some(lacks), true));
+        let quay = at.id(0).to_string();
+        assert_eq!(jira.there_now().lacks.get(&quay), None, "nobody asked yet");
+        assert_eq!(jira.bars(&quay).await, Ok(None), "{lacks}");
+        assert_eq!(jira.there_now().lacks.get(&quay), says.as_ref(), "{lacks}");
     }
 }
 

@@ -10,7 +10,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
-import type { Act, ActAnswer, BoardAtTrello, BoardFollowed, BoardTold, CameIn, CopiesHere, DoorRequests, FilesCome, FollowedAnswer, FromJiraAnswer, FromTrelloAnswer, HangsThere, Held, Invitation, LinkAnswer, LookAnswer, LookAnswers, MayWriteAnswer, MeAnswer, Once, OwnerSince, OwnerTold, OwnerWaits, PeopleAnswer, Person, Refusal, Requests, SendsTo, ShownLists, StayThere, Switch, TeamPicture, Trials, TrialsAnswer } from "../src/shapes.ts";
+import type { Act, ActAnswer, BoardAtTrello, BoardFollowed, BoardTold, CameIn, CopiesHere, DoorRequests, FilesCome, FollowedAnswer, FromJiraAnswer, FromTrelloAnswer, HangsThere, Held, Invitation, LinkAnswer, LookAnswer, LookAnswers, MayWriteAnswer, MeAnswer, Once, OwnerSince, OwnerTold, OwnerWaits, PeopleAnswer, Person, Refusal, Requests, SendsTo, ShownLists, StayThere, Switch, TeamPicture, Trials, TrialsAnswer, TypeThere } from "../src/shapes.ts";
 import { build, type Built } from "../build.ts";
 import { Board, checked, oneLine, Refused, refuse } from "./board.ts";
 import { berths } from "./berths.ts";
@@ -70,6 +70,8 @@ interface Switches {
   whole?: WholeThere;
   /** What Trello has for a team, beside the board of `look`. */
   trello: Partial<FromTrelloAnswer>;
+  /** What new work can become in the space at Jira. */
+  typesThere?: TypeThere[];
   /** What is told of the space at Jira that a team waits for. With none, nobody hears of that feature, as on a server with no account there. */
   jira?: (Omit<Partial<FromJiraAnswer>, "key"> & { key?: string | undefined; /** Why nothing can be changed there. */ may_write?: MayWriteAnswer["bar"] }) | undefined;
   /** How that space would look here, and what was asked for of it, one after the other. */
@@ -185,8 +187,10 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
         const left = Array.isArray(on) ? on.filter((id) => !removed.has(`${board.ref} ${id}`)) : [];
         const { writes, files } = switches.stands;
         const goes = trial.name === "files" && writes && files?.is !== "no" && (on !== "everybody" || files?.goes?.since) && isFollowed(board).boards.some(({ is }) => is === "here");
-        const sends = trial.name === "trello" && writes && (switches.sends ?? isFollowed(board).boards.filter(({ is }) => is === "here")).length > 0;
-        return { ...trial, ...(sends && { sends_to: switches.sends ?? [{ id: THERE.id, name: THERE.name, ...(switches.stands.went && { went: switches.stands.went }) }] }), ...(goes && { goes_to: [{ id: THERE.id, name: THERE.name }] }), ...(on === "everybody" ? { is: on } : left.length ? { is: "some", people: left } : { is: "off" }) };
+        const there = thereOf(board);
+        const sends = trial.name === there.tool && writes && (switches.sends ?? isFollowed(board).boards.filter(({ is }) => is === "here")).length > 0;
+
+        return { ...trial, ...(sends && { sends_to: switches.sends ?? [{ id: there.id, name: there.name, ...(switches.stands.went && { went: switches.stands.went }) }] }), ...(goes && { goes_to: [{ id: THERE.id, name: THERE.name }] }), ...(on === "everybody" ? { is: on } : left.length ? { is: "some", people: left } : { is: "off" }) };
       }),
     };
   };
@@ -251,6 +255,11 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
   };
   /** One of the boards beside the first, which an act names by its id. */
   const besideIt = (id: string | undefined): BoardFollowed | undefined => switches.others?.find((one) => one.id === id);
+  /** How the first stands now, or the one beside it. */
+  const stand = (beside: BoardFollowed | undefined, is: typeof switches.stands) => {
+    if (beside) switches.others = switches.others!.map((one) => (one === beside ? (is as BoardFollowed) : one));
+    else switches.stands = is;
+  };
   const isFollowed = (board: Board) => followed.get(board.ref) ?? { workspace: "", now: "", boards: [], let_go: 0 };
   /** What the team is told of a board there from now on, by whoever looks. */
   const tells = (board: Board, was: "arriving" | "leaving", items: number): BoardTold[] => {
@@ -436,9 +445,8 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
         const ends = others.space?.ends ?? [];
         if (is_on && [[done_to, false], [dropped_to, true]].some(([id, is]) => (id !== undefined || !is) && !ends.some((end) => end.id === id && end.is_dropped === is))) throw new Refused({ code: "invalid_input", message: "That is no status that ends work in this space.", retryable: false });
         // Another status alone keeps whose word it is, and since when.
-        const writes = is_on && { writes: { by: you(board).id, since: new Date().toISOString(), again_hours: 1, ...had, done_to: done_to!, dropped_to: dropped_to ?? null } };
-        if (beside) delete beside.writes, Object.assign(beside, writes);
-        else switches.stands = { ...others, ...writes };
+        const { new_work: _, ...without } = others;
+        stand(beside, is_on ? { ...others, writes: { by: you(board).id, since: new Date().toISOString(), again_hours: 1, new_as: { id: "10001", name: "Task" }, ...had, done_to: done_to!, dropped_to: dropped_to ?? null } } : without);
         return { writes: is_on };
       }
       if (is_on && switches.noWrite) refuse("conflict", switches.noWrite, NO_WRITE[switches.noWrite]);
@@ -449,12 +457,23 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       switches.stands = { ...others, ...with_, ...(is_on && { writes: act }) };
       return { writes: is_on };
     },
-    "new-work": ({ is_on }, board) => {
-      ownersTrello(board);
-      if (is_on && !switches.stands.writes) refuse("conflict", "not_written", "Nothing that is changed here goes to that board. Turn that on first.");
-      const { new_work: _, ...others } = switches.stands;
-      switches.stands = is_on ? { ...others, new_work: { by: you(board).id, since: new Date().toISOString() } } : others;
-      if (is_on) for (const one of switches.others ?? []) delete one.new_work;
+    "new-work-there": (asks, board) => {
+      ownersOf(board, asks);
+      return { types: switches.typesThere ?? TYPES_THERE };
+    },
+    "new-work": ({ is_on: says, new_as, ...asks }, board) => {
+      ownersOf(board, asks);
+      const beside = besideIt(asks.board);
+      const { new_work: had, ...others } = beside ?? switches.stands;
+      const is_on = says ?? had !== undefined;
+      if (is_on && !others.writes) refuse("conflict", "not_written", "Nothing that is changed here goes to that board. Turn that on first.");
+      if (new_as !== undefined) {
+        const { id, name } = (switches.typesThere ?? TYPES_THERE).find(({ id, wants }) => id === new_as && wants.length === 0) ?? noType();
+        others.writes = { ...others.writes!, new_as: { id, name } };
+      }
+      // A work item has one card, so the one that had new work gives it up.
+      if (is_on) for (const one of [switches.stands, ...(switches.others ?? [])]) delete one.new_work;
+      stand(beside, is_on ? { ...others, new_work: had ?? { by: you(board).id, since: new Date().toISOString() } } : others);
       return { new_work: is_on };
     },
     "who-is": ({ member, person_id, ...asks }, board) => {
@@ -916,6 +935,11 @@ const UNREADY = {
   not_there: "Brigade is not on that board on Trello. Add it there first.",
   elsewhere: "That board is in another workspace on Trello. Move it back there first.",
   not_shown: "Brigade was added to that board again, and this server cannot tell for which team.",
+};
+/** What somebody can make in the example's space. */
+const TYPES_THERE: TypeThere[] = [{ id: "10001", name: "Task", wants: [] }, { id: "10002", name: "Story", wants: [] }, { id: "10003", name: "Bug", wants: ["Severity"] }];
+const noType = (): never => {
+  throw new Refused({ code: "invalid_input", message: "That is no type of work that new work can become.", retryable: false });
 };
 const NO_WRITE = {
   key_only_reads: "This server's key may only read at Trello. Whoever runs this server can give it one that writes.",

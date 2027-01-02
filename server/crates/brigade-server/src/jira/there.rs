@@ -1,5 +1,5 @@
-//! Jira as the follower asks it. It has no history and calls nobody. What goes there is where work stands and comments: the rest is work item
-//! 838.
+//! Jira as the follower asks it. It has no history and calls nobody. What goes there are the title, the description, who has
+//! it, its tags, its list and place, how it ended, comments and new work; never a file.
 //!
 //! **What is known of a space** is in memory: the row of each of its issues, without a title but for the few that wait because of a copy here. So a minute in which something was changed asks for
 //! that alone. What no search shows is found by the rows of all: an issue that was deleted or moved away, and a link.
@@ -12,17 +12,20 @@ use std::time::Duration;
 
 use brigade_board::time::Instant as Moment;
 use brigade_connect::apart::apart;
+use brigade_connect::arrive::labels_of;
 use brigade_connect::back::Goes;
 use brigade_connect::copies::{Issue, Those};
 use brigade_connect::jira::asks::{self, Id, MOST_ISSUES, MOST_SPACES};
-use brigade_connect::jira::writes::Asks;
+use brigade_connect::jira::writes::{self, Asks};
 use brigade_connect::jira::{JIRA, Kept};
 use brigade_connect::made::{Made, Told};
 use brigade_connect::source::{Attached, Label, Row, Smaller, Source, SourceBoard, Tool};
 use brigade_connect::tells::Write;
 use brigade_connect::trello::{Hung, Left};
 use brigade_core::connections::{Cut, Named};
+use brigade_core::hash::sha256_hex_of;
 use brigade_core::people::instant;
+use ring::rand::{SecureRandom, SystemRandom};
 use tokio::time::Instant;
 
 use super::{Jira, reading, settled};
@@ -44,6 +47,9 @@ const WHOLE_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// How long after a change it is asked once more: Jira's search can be later than its word that something was changed.
 const ONCE_MORE: Duration = Duration::from_secs(3 * 60);
+
+/// How many pages of what the account made are looked through for one issue, of 100 each.
+const MOST_PAGES: usize = 20;
 
 /// One space, for one team.
 #[derive(Default)]
@@ -213,6 +219,15 @@ impl Jira {
         }
         let key = (of.team_ref.clone(), id);
         let (settled, at) = (settled(of, None), instant(now()));
+        let mut going = of.texts.clone();
+        if let What::Cards(cards, _) = &what {
+            going.extend(cards.iter().cloned());
+        }
+        let seen = Moment {
+            seconds: since.seconds + Self::OVERLAP,
+            nanos: 0,
+        };
+        let going = (&going, seen);
         let had = {
             let mut all = self.spaces();
             let its = all.its.entry(key.clone()).or_default();
@@ -223,7 +238,8 @@ impl Jira {
         let is_whole = had.is_none();
         let (space, kept, are_all) = match had {
             None => {
-                let whole = reading::whole(&self.calls, id, &settled, at, &AtomicUsize::new(0)).await?;
+                let whole =
+                    reading::whole(&self.calls, id, (&settled, at), going, &AtomicUsize::new(0)).await?;
                 let of = settled.clone();
                 let read = tokio::task::spawn_blocking(move || whole.space(&of, at));
                 let (space, kept) = read.await.map_err(|_| Trouble::Unread)??;
@@ -251,10 +267,6 @@ impl Jira {
                     (its.rows, its.nth) = (Some(Instant::now()), its.nth + 1);
                 };
                 let how = (since.as_secs() / 60 + 1, are_all, were_read);
-                let going = match &what {
-                    What::Cards(cards, _) => cards,
-                    _ => &BTreeSet::new(),
-                };
                 let read = reading::again(&self.calls, id, &mut kept, how, going, (&settled, at)).await;
                 if let Err(trouble) = read
                     && trouble != Trouble::Unread
@@ -266,6 +278,13 @@ impl Jira {
                 (space, kept, are_all)
             }
         };
+        // What the account may not do there is not asked for, and the page says it. An admin can have let it since, or taken it away.
+        if are_all
+            && of.followed.writes.is_some()
+            && let Err(trouble) = self.rights(id).await
+        {
+            self.say(trouble);
+        }
         let archived = kept.finished(&settled, at);
         {
             let mut all = self.spaces();
@@ -447,8 +466,11 @@ impl There for Jira {
         true
     }
 
-    fn labels(_: &Look) -> Vec<(String, Label)> {
-        Vec::new()
+    /// A label is its name, and Jira makes one that it does not have: those of the space alone are known, so that none is made, and so that
+    /// nothing says here which there are in another.
+    fn labels(look: &Look) -> Vec<(String, Label)> {
+        let all = { look.source.boards.first() }.map(labels_of).unwrap_or_default();
+        all.into_iter().map(|label| (label.name.clone(), label)).collect()
     }
 
     fn writes_back(&self) -> bool {
@@ -464,24 +486,59 @@ impl There for Jira {
         self.calls.turn_to_tell().await;
     }
 
-    fn requests<'a>(&'a self, _: &'a Look, _: &[Goes]) -> Asks {
-        Asks
+    fn requests<'a>(&'a self, look: &'a Look, goes: &[Goes]) -> Asks {
+        let there = look.source.boards.first();
+        let may = there.and_then(|there| self.state().may.get(&there.id.parse().ok()?).cloned());
+        Asks::of(there, goes, may)
     }
 
     async fn writes(&self, write: &Write) -> Result<(), NotDone> {
         self.calls.tells(write).await
     }
 
-    async fn makes(&self, _: &Write) -> Result<Option<Made>, Trouble> {
-        Err(Trouble::NotTaken)
+    async fn makes(&self, write: &Write) -> Result<Option<Made>, NotDone> {
+        let site = self.calls.site();
+        match self.calls.says_to(write).await {
+            Ok(answer) => Ok(apart(|| writes::made(&answer, &site)).flatten()),
+            Err(not) if not.why == Trouble::NotTaken => {
+                // What it wants is asked for only now: most are made, and Jira refuses them for more than that.
+                let wants = async {
+                    let (space, of) = writes::what(write)?;
+                    self.wants(space, of).await.ok()
+                };
+                let wants = wants.await.unwrap_or_default();
+                Err(NotDone { wants, ..not })
+            }
+            Err(not) => Err(not),
+        }
     }
 
+    /// Nobody can guess it, and it says nothing of the work item.
     fn mark(&self, _: &str) -> Option<String> {
-        None
+        let mut bytes = [0; 16];
+        SystemRandom::new().fill(&mut bytes).ok()?;
+        Some(sha256_hex_of(&bytes))
     }
 
-    async fn marked(&self, _: &str, _: &str) -> Result<Option<Made>, Trouble> {
-        Ok(None)
+    /// Jira finds an issue some seconds after it was made, and never says that it has found all there is. So none here is no word of it.
+    async fn marked(&self, (space, asked): (&str, Moment), mark: &str) -> Result<Option<Made>, Trouble> {
+        let space = space.parse().map_err(|_| Trouble::Gone)?;
+        let ago = self.time_there().map_or(0, |now| now.seconds - asked.seconds);
+        // With room for the clocks, and for the minute that is cut off.
+        let minutes = u64::try_from(ago / 60).unwrap_or(0) + 3;
+        let mut next: Option<String> = None;
+        for _ in 0..MOST_PAGES {
+            let ask = asks::made(space, minutes, next.as_deref());
+            let (_, (found, then)) = self.calls.read(&ask, |text| asks::of_made(text, mark)).await?;
+            if let Some((id, key)) = found {
+                return Ok(writes::of_key(&id, &key, &self.calls.site()));
+            }
+            if then.is_none() {
+                break;
+            }
+            next = then;
+        }
+        Err(Trouble::Down)
     }
 
     async fn own_id(&self) -> Result<String, Trouble> {
@@ -501,11 +558,11 @@ impl There for Jira {
     }
 
     fn time_there(&self) -> Option<Moment> {
-        None
+        self.calls.time_there()
     }
 
     fn answered(&self) -> Option<Instant> {
-        None
+        self.calls.answered()
     }
 
     async fn attachments(&self, of: &AtWork, issue: &str) -> Result<(Hung, String), Trouble> {

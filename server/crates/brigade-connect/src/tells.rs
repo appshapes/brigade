@@ -29,9 +29,14 @@ pub struct Ask {
 /// The requests of a tool for one board as it was read, for several cards that go one after the other.
 pub trait Requests: Send {
     /// The change of a card, in the order in which its requests go. None for what changes nothing there: a field of `goes` that no request
-    /// is of counts as gone, and is never tried again. So what a tool cannot take has to be left out of `goes` before, and said of it
-    /// ([`crate::back::Way::stays`]).
+    /// is of counts as gone, and is never tried again, but for those that [`Requests::may_not`] names. So what else a tool cannot take
+    /// has to be left out of `goes` before, and said of it ([`crate::back::Way::stays`]).
     fn card(&mut self, goes: &Goes) -> Vec<Ask>;
+
+    /// What nobody is asked for, because the account may not do it. It waits here until it may.
+    fn may_not(&self) -> BTreeSet<Field> {
+        BTreeSet::new()
+    }
 
     /// A comment on a card. None where no such comment can be written: nobody is told of it.
     fn comment(&self, card: &str, text: &str) -> Option<Write>;

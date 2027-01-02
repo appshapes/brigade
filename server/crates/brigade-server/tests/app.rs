@@ -2805,6 +2805,8 @@ fn an_owner_lets_changes_go_to_a_space_of_jira() {
     for (name, asks) in [
         ("may-write", of.clone()),
         ("write-back", yes("10104", Some("10105"))),
+        ("new-work-there", of.clone()),
+        ("new-work", yes("", None)),
     ] {
         assert_eq!(dana.ask(&world, name, asks).0, 404, "{name}");
     }
@@ -2824,6 +2826,8 @@ fn an_owner_lets_changes_go_to_a_space_of_jira() {
     for (name, asks) in [
         ("may-write", of.clone()),
         ("write-back", yes("10104", Some("10105"))),
+        ("new-work-there", of.clone()),
+        ("new-work", yes("", None)),
     ] {
         assert_eq!(kim.ask(&world, name, asks.clone()).0, 403, "{name}");
         assert_eq!(Browser::default().ask(&world, name, asks).0, 401, "{name}");
@@ -2845,9 +2849,16 @@ fn an_owner_lets_changes_go_to_a_space_of_jira() {
         (409, &json!("board_only_reads")),
         "{error}"
     );
-    jira.with(|there| there.lacks = None);
+    // Where the account may make nothing, all else goes there all the same.
+    jira.with(|there| there.lacks = Some("CREATE_ISSUES"));
     let writes = dana.ok(&world, "write-back", yes("10104", Some("10105")));
     assert_eq!(writes, json!({"writes": true}));
+    assert_eq!(ready(&mut kim, &world)["writes"].get("new_as"), None);
+    // Nor does an owner get a type that wants what nobody here fills in.
+    jira.with(|there| (there.lacks, there.wants) = (None, Some("Severity")));
+    dana.ok(&world, "write-back", yes("10104", Some("10105")));
+    assert_eq!(ready(&mut kim, &world)["writes"].get("new_as"), None);
+    jira.with(|there| there.wants = None);
     let first = ready(&mut kim, &world)["writes"].clone();
     assert_eq!(
         (&first["done_to"], &first["dropped_to"]),
@@ -2860,6 +2871,52 @@ fn an_owner_lets_changes_go_to_a_space_of_jira() {
         (&then["since"], &then["dropped_to"]),
         (&first["since"], &Value::Null)
     );
+
+    // New work becomes a task until its owner says another type, and it goes there on a second word of theirs.
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while ready(&mut kim, &world)["writes"]["new_as"] != json!({"id": "10001", "name": "Task"}) {
+        assert!(Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(50));
+    }
+
+    let types = dana.ok(&world, "new-work-there", of.clone());
+    let task = json!({"id": "10001", "name": "Task", "wants": []});
+    assert!(types["types"].as_array().unwrap().contains(&task), "{types}");
+    let new = |is_on: Option<bool>, new_as: Option<&str>| {
+        let mut new = of.clone();
+        if let Some(is_on) = is_on {
+            new["is_on"] = json!(is_on);
+        }
+        if let Some(new_as) = new_as {
+            new["new_as"] = json!(new_as);
+        }
+        new
+    };
+    jira.with(|there| there.wants = Some("Severity"));
+    for wrong in ["10001", "1", "x"] {
+        let (status, error) = dana.ask(&world, "new-work", new(Some(true), Some(wrong)));
+        assert_eq!(
+            (status, &error["details"]["field"]),
+            (400, &json!("new_as")),
+            "{error}"
+        );
+    }
+    jira.with(|there| there.wants = None);
+    assert_eq!(ready(&mut kim, &world).get("new_work"), None);
+    dana.ok(&world, "new-work", new(Some(true), Some("10001")));
+    let said = ready(&mut kim, &world)["new_work"].clone();
+    assert!(said["since"].is_string());
+    // A type alone says nothing of whether it goes there: an owner who has an old page open turns nothing on that another one stopped.
+    let type_alone = dana.ok(&world, "new-work", new(None, Some("10001")));
+    assert_eq!(
+        (type_alone, &ready(&mut kim, &world)["new_work"]),
+        (json!({"new_work": true}), &said)
+    );
+    dana.ok(&world, "new-work", new(Some(false), None));
+    let type_alone = dana.ok(&world, "new-work", new(None, Some("10001")));
+    assert_eq!(type_alone, json!({"new_work": false}));
+    assert_eq!(ready(&mut kim, &world).get("new_work"), None);
+    assert_eq!(dana.ask(&world, "new-work", new(None, None)).0, 400);
 
     let board = kim.ok(&world, "board", json!({"team_ref": world.team}));
     let item = { board["items"].as_array().unwrap().iter() }.find(|item| item["key"] == "QUAY-4");

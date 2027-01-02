@@ -4,6 +4,8 @@ use brigade_core::connections::EndsGoTo;
 
 use super::*;
 
+mod makes;
+
 const NO_FORM: Value = Value::Null;
 
 impl Space {
@@ -23,8 +25,25 @@ impl Space {
         let ends = EndsGoTo {
             done: "10104".to_owned(),
             dropped: dropped.map(str::to_owned),
+            new_as: Some("10001".to_owned()),
         };
         self.owner(|browser, team, tool, space| ConnectionAsk::WriteBackTo(browser, team, tool, space, ends))
+            .await;
+    }
+
+    /// Somebody writes a title and a text here over those that it has, and settles each of them where others stand beside it.
+    async fn says(&self, number: i64, title: &str, text: &str) {
+        let item = self.item(number).await;
+        let over = |name: &str, is: &str| {
+            let mut new = json!({"was": item[name].as_str().unwrap_or_default(), "is": is});
+            if let Some(beside) = item[format!("{name}_beside")].as_array() {
+                let all = beside.iter().map(|one| &one["version"]);
+                new["settles"] = all.chain([&item[format!("{name}_version")]]).cloned().collect();
+            }
+            new
+        };
+        let (title, text) = (over("title", title), over("description", text));
+        self.does(number, json!({"do": "edit", "title": title, "description": text}))
             .await;
     }
 
@@ -33,12 +52,45 @@ impl Space {
         self.acts(act).await;
     }
 
+    /// Somebody gives it to whoever has this name, or to nobody.
+    async fn gives(&self, number: i64, name: Option<&str>) {
+        let people = self.asks(Question::Board).await["people"].clone();
+        let mut all = people.as_array().unwrap().iter();
+        let to = name.map(|name| {
+            let its = all.find(|one| one["name"] == name);
+            its.unwrap_or_else(|| panic!("{people}"))["id"].clone()
+        });
+        let to = to.map(|id| json!({"person_id": id}));
+        self.does(number, json!({"do": "assign", "to": to})).await;
+    }
+
+    /// The numbers of a list here, in their order.
+    async fn order(&self, list: &str) -> Vec<i64> {
+        let (key, board) = (self.key_of(list).await, self.asks(Question::Board).await);
+        let all = board["items"].as_array().unwrap().iter();
+        let its = all.filter(|item| item["list"] == key && item["state"] == "open");
+        let its = its.map(|item| (item["place"].as_str(), item["number"].as_i64().unwrap()));
+        let its: std::collections::BTreeSet<_> = its.collect();
+        its.into_iter().map(|(_, number)| number).collect()
+    }
+
     /// Somebody moves a work item here to the list that has this name.
     async fn moves(&self, number: i64, list: &str) {
+        let key = self.key_of(list).await;
+        self.does(number, json!({"do": "move", "list": key})).await;
+    }
+
+    /// The same, to an end of it.
+    async fn puts(&self, number: i64, list: &str, end: &str) {
+        let key = self.key_of(list).await;
+        self.does(number, json!({"do": "move", "list": key, "place": end}))
+            .await;
+    }
+
+    async fn key_of(&self, list: &str) -> Value {
         let board = self.asks(Question::Board).await;
         let mut lists = board["lists"].as_array().unwrap().iter();
-        let key = lists.find(|one| one["name"] == list).unwrap()["key"].clone();
-        self.does(number, json!({"do": "move", "list": key})).await;
+        lists.find(|one| one["name"] == list).unwrap()["key"].clone()
     }
 
     /// What Jira was told, each without its comment's text.
@@ -46,7 +98,21 @@ impl Space {
         let asked = self.at.stand_in.asked();
         let told = asked.iter().filter_map(|one| {
             let of = one.named();
+            if of.ends_with("/rest/api/3/issue") {
+                return Some("makes one".to_owned());
+            }
             let path = of.split_once("/issue/")?.1.to_owned();
+            if path == "rank" {
+                return Some(format!("{} rank", one.json()["issues"][0].as_str()?));
+            }
+            if of.starts_with("PUT") {
+                let (_, fields) = one.json().as_object()?.clone().into_iter().next()?;
+                let fields = fields.as_object()?.clone();
+                return Some(format!(
+                    "{path} {}",
+                    fields.keys().cloned().collect::<Vec<_>>().join(" ")
+                ));
+            }
             let (issue, what) = path.split_once('/').filter(|_| of.starts_with("POST"))?;
             let step = one.json()["transition"]["id"].as_str().map(str::to_owned);
             Some(format!("{issue} {}", step.unwrap_or_else(|| what.to_owned())))
@@ -68,6 +134,18 @@ impl Space {
         tokio::join!(self.looks(), does);
     }
 
+    /// The title and the text that it has here, each with those that stand beside it.
+    async fn texts(&self, number: i64) -> [String; 4] {
+        let item = self.item(number).await;
+        ["title", "title_beside", "description", "description_beside"].map(|name| match &item[name] {
+            Value::Array(beside) => beside
+                .iter()
+                .map(|one| one["text"].as_str().unwrap().to_owned())
+                .collect(),
+            one => one.as_str().unwrap_or_default().to_owned(),
+        })
+    }
+
     async fn stays(&self) -> Value {
         self.stands().await["stays"].clone()
     }
@@ -78,6 +156,12 @@ impl Space {
             .unwrap()
             .to_owned()
     }
+}
+
+/// A text as Jira has it.
+fn of(text: &str) -> Value {
+    let text = json!([{"type": "text", "text": text}]);
+    json!({"type": "doc", "version": 1, "content": [{"type": "paragraph", "content": text}]})
 }
 
 /// Of an issue that only some may read Brigade asks for no text, and it writes nothing there either, also what was said here before it knew.
@@ -110,7 +194,7 @@ async fn what_is_done_here_is_done_there_once() {
     let text = "**Ready** to look at:\n- the door\n\nAsk @kim.";
     space.does(4, json!({"do": "comment", "text": text})).await;
     space.looks().await;
-    assert_eq!(space.told(), ["1004104 21", "1004104 comment"]);
+    assert_eq!(space.told(), ["1004104 21", "1004104 rank", "1004104 comment"]);
     assert_eq!(space.status("QUAY-4"), "In review");
 
     space.does(4, json!({"do": "state", "is": "done"})).await;
@@ -123,7 +207,13 @@ async fn what_is_done_here_is_done_there_once() {
     space.moves(4, "In review").await;
     space.looks().await;
     assert_eq!(space.status("QUAY-4"), "In review");
-    let told = ["1004104 21", "1004104 comment", "1004104 31", "1004104 41"];
+    let told = [
+        "1004104 21",
+        "1004104 rank",
+        "1004104 comment",
+        "1004104 31",
+        "1004104 41",
+    ];
     assert_eq!(space.told(), told);
 
     let item = space.item(4).await;
@@ -140,7 +230,302 @@ async fn what_is_done_here_is_done_there_once() {
     for minutes in [1, 5, 61] {
         space.after(minutes).await;
     }
-    assert_eq!((space.cursor().await, space.told().len()), (before, 4));
+    assert_eq!((space.cursor().await, space.told().len()), (before, 5));
+}
+
+/// A title and a text that are written here are at Jira in Jira's form, each once, and what stands there by then is no news here. A text of
+/// which something did not come is not written over: it stays here, and the page says so.
+#[tokio::test]
+async fn a_title_and_a_text_go_there() {
+    let space = Space::writes("writes-texts").await;
+    let text = "## Rail\n\nUse **red**:\n\n- the left\n- the right\n\n`rail 7`";
+    for number in [4, 5] {
+        space.says(number, "Paint the rail", text).await;
+    }
+    space.looks().await;
+    assert_eq!(space.told(), ["1004104 summary", "1004105 description summary"]);
+    let there = space.at.fields(0, "QUAY-5");
+    assert_eq!(there["summary"], "Paint the rail");
+    assert_eq!(there["description"]["content"][0]["type"], "heading");
+    let (before, item, stays) = (space.cursor().await, space.item(5).await, space.stays().await);
+    assert_eq!(
+        (&item["title"], &item["description"]),
+        (&json!("Paint the rail"), &json!(text)),
+        "{item}"
+    );
+    assert_eq!(stays, json!([{"number": 4, "why": "not_whole", "field": "text"}]));
+    for minutes in [1, 5, 61] {
+        space.after(minutes).await;
+    }
+    assert_eq!((space.cursor().await, space.told().len()), (before, 2));
+}
+
+/// Whoever is given work here has it at Jira, also somebody who had none there that was read with it, and the tags go that are labels of that
+/// space already: none is made, and the tag of its type is none. It is said of somebody whom Jira lets have no work, and the tags go all the
+/// same. Then somebody there gives it to another.
+#[tokio::test]
+async fn who_has_it_and_its_tags_go_there() {
+    let space = Space::writes("writes-who").await;
+
+    space.at.with(|there| there.lets_not = Some("account-kim"));
+    space.at.edit(0, "QUAY-4", |fields| {
+        fields["labels"] = json!(["harbour", "paper", "task"])
+    });
+    space.after(61).await;
+
+    let tags = space.item(13).await["tags"].clone();
+    assert_eq!(tags, json!(["Task"]));
+    space
+        .does(
+            13,
+            json!({"do": "tag", "add": ["Harbour", "of ours alone"], "remove": ["Task"]}),
+        )
+        .await;
+    space.gives(13, Some("Mira Lund (Jira 2)")).await;
+    space.looks().await;
+    assert_eq!(space.told(), ["1004113 assignee", "1004113 labels"]);
+    let has = || {
+        let there = space.at.fields(0, "QUAY-13");
+        (there["assignee"]["accountId"].clone(), there["labels"].clone())
+    };
+    assert_eq!(has(), (json!("account-mira-2"), json!(["harbour"])));
+    let before = space.cursor().await;
+    for minutes in [1, 61] {
+        space.after(minutes).await;
+    }
+    assert_eq!((space.cursor().await, space.told().len()), (before, 2));
+
+    space
+        .does(13, json!({"do": "tag", "add": [], "remove": ["Harbour"]}))
+        .await;
+    space.gives(13, Some("Kim Ortiz")).await;
+    space.looks().await;
+    assert_eq!(has(), (json!("account-mira-2"), json!([])));
+    assert_eq!(
+        space.stays().await,
+        json!([{"number": 13, "why": "refused", "field": "person"}])
+    );
+    space.gives(13, None).await;
+    space.looks().await;
+    assert_eq!((has().0, space.stays().await), (Value::Null, Value::Null));
+
+    space.gives(13, Some("Mira Lund (Jira 2)")).await;
+    space.looks().await;
+    space.at.edit(
+        0,
+        "QUAY-13",
+        |fields| {
+            fields["assignee"] =
+                json!({"accountId": "account-kim", "accountType": "atlassian", "displayName": "Kim Ortiz"})
+        },
+    );
+    let told = space.told().len();
+    for minutes in [1, 61] {
+        space.after(minutes).await;
+    }
+    assert_eq!(space.item(13).await["assignee"], "Kim Ortiz");
+    assert_eq!(space.told().len(), told);
+}
+
+/// Where a work item is put in its list here, its issue stands there, also in a list that it is moved to with it. Where Jira did not take the
+/// move, it is given no place.
+#[tokio::test]
+async fn a_place_goes_there() {
+    let space = Space::writes("writes-places").await;
+    let to_do = space.at.fields(0, "QUAY-5")["status"].clone();
+    for key in ["QUAY-13", "QUAY-15"] {
+        space.at.edit(0, key, |fields| fields["status"] = to_do.clone());
+    }
+    space.after(1).await;
+    let there = || {
+        let mut all =
+            [4, 5, 12, 13, 15].map(|number| (space.at.fields(0, &format!("QUAY-{number}")), number));
+        all.sort_by_key(|(fields, _)| fields["customfield_10019"].as_str().unwrap().to_owned());
+        let in_it = { all.into_iter() }.filter(|(fields, _)| fields["status"] == to_do);
+        in_it.map(|(_, number)| number).collect::<Vec<i64>>()
+    };
+    assert_eq!(
+        (there(), space.order("To do").await),
+        (vec![15, 13, 5], vec![15, 13, 5])
+    );
+    space.puts(5, "To do", "top").await;
+    space.looks().await;
+    assert_eq!(
+        (space.told(), there()),
+        (vec!["1004105 rank".to_owned()], vec![5, 15, 13])
+    );
+    space.puts(15, "To do", "bottom").await;
+    space.looks().await;
+    let is = vec![5, 13, 15];
+    assert_eq!((there(), space.order("To do").await), (is.clone(), is.clone()));
+    let before = space.cursor().await;
+    for minutes in [1, 61] {
+        space.after(minutes).await;
+    }
+    assert_eq!((space.cursor().await, space.told().len()), (before, 2));
+    assert_eq!(space.order("To do").await, is);
+
+    for key in ["QUAY-4", "QUAY-12"] {
+        space
+            .at
+            .opens(0, key, &[("11", to_do["id"].as_str().unwrap(), NO_FORM)]);
+    }
+    space.puts(4, "To do", "top").await;
+    space.looks().await;
+    assert_eq!(space.told()[2..], ["1004104 11", "1004104 rank"]);
+    let is = vec![4, 5, 13, 15];
+    assert_eq!((there(), space.order("To do").await), (is.clone(), is.clone()));
+
+    space
+        .at
+        .with(|there| there.refuses = vec![Said::json(400, &json!({"errorMessages": ["Not today."]}))]);
+    space.puts(12, "To do", "top").await;
+    space.looks().await;
+    assert_eq!(space.told()[4..], ["1004112 11"]);
+    assert_eq!(there(), is);
+    space.after(61).await;
+    space.after(1).await;
+    assert_eq!(space.told()[5..], ["1004112 11", "1004112 rank"]);
+    let is = vec![12, 4, 5, 13, 15];
+    assert_eq!((there(), space.order("To do").await), (is.clone(), is));
+
+    // A place that Jira did not take after the move is still to go, and is said until it has.
+    space
+        .at
+        .opens(0, "QUAY-6", &[("11", to_do["id"].as_str().unwrap(), NO_FORM)]);
+    space.puts(6, "To do", "top").await;
+    let refuses = async {
+        space.at.with(|there| {
+            there.refuses = vec![Said::json(400, &json!({"errorMessages": ["Not today."]}))];
+        });
+    };
+    space.looks_while("1004106 11", refuses).await;
+    assert_eq!(space.told()[7..], ["1004106 11", "1004106 rank"]);
+    assert_eq!(space.stays().await[0]["number"], 6);
+    assert_eq!(space.order("To do").await[0], 6);
+    space.after(61).await;
+    space.after(1).await;
+    assert_eq!(space.told()[9..], ["1004106 rank"]);
+    assert_eq!(
+        (space.order("To do").await[0], space.stays().await),
+        (6, Value::Null)
+    );
+    let rank = |key: &str| {
+        let fields = space.at.fields(0, key);
+        fields["customfield_10019"].as_str().unwrap().to_owned()
+    };
+    assert!(rank("QUAY-6") < rank("QUAY-12"));
+    space.after(61).await;
+    assert_eq!(space.told().len(), 10);
+}
+
+/// Somebody of the team of whom nobody knows who they are at Jira: that is said, and nobody is taken off there.
+#[tokio::test]
+async fn work_of_somebody_whom_jira_does_not_know_stays_with_whoever_has_it_there() {
+    let space = Space::writes("writes-nobody").await;
+    let people = space.asks(Question::Board).await["people"].clone();
+    let mut all = people.as_array().unwrap().iter();
+    let ours = all.find(|one| one["elsewhere"].as_array().is_none_or(Vec::is_empty));
+    let ours = ours.unwrap()["name"].as_str().unwrap();
+    space.gives(4, Some(ours)).await;
+    space.looks().await;
+    assert_eq!(space.told(), [""; 0]);
+    assert_eq!(
+        space.stays().await,
+        json!([{"number": 4, "why": "nobody_there", "field": "person"}])
+    );
+}
+
+/// What somebody wrote at Jira in the moment before ours was taken there stands beside ours, and so does what both sides changed since the last
+/// look, of which nothing goes. What is settled here is settled there. What they had written before that, and took back themselves, does not come.
+#[tokio::test]
+async fn a_text_that_both_sides_changed_stands_twice_until_it_is_settled() {
+    let space = Space::writes("both-texts").await;
+    let stand = async || space.texts(5).await;
+    let there = || {
+        let fields = space.at.fields(0, "QUAY-5");
+        (fields["summary"].clone(), fields["description"].clone())
+    };
+    let slip = json!({"description": of("A slip in the text."), "summary": "A slip"});
+    let theirs = json!({"description": of("Use blue."), "summary": "The blue rail"});
+    space.at.with(|there| there.writes_before = vec![slip, theirs]);
+    space.says(5, "The red rail", "Use red.").await;
+    space.looks().await;
+    let item = space.item(5).await.to_string();
+    assert!(item.contains("The blue rail") && !item.contains("slip"), "{item}");
+    assert_eq!(
+        stand().await,
+        ["The blue rail", "The red rail", "Use blue.", "Use red."]
+    );
+    assert_eq!(there(), (json!("The red rail"), of("Use red.")));
+    space.says(5, "The rail", "Use both.").await;
+    space.looks().await;
+    assert_eq!(stand().await, ["The rail", "", "Use both.", ""]);
+    assert_eq!(
+        (there(), space.told().len()),
+        ((json!("The rail"), of("Use both.")), 2)
+    );
+
+    space.at.edit(0, "QUAY-5", |fields| {
+        (fields["summary"], fields["description"]) = (json!("Their rail"), of("Use theirs."));
+    });
+    space.says(5, "Our rail", "Use ours.").await;
+    for minutes in [1, 5, 61] {
+        space.after(minutes).await;
+    }
+    let mut both = stand().await;
+    both[..2].sort();
+    both[2..].sort();
+    assert_eq!(both, ["Our rail", "Their rail", "Use ours.", "Use theirs."]);
+    assert_eq!(
+        (there(), space.told().len()),
+        ((json!("Their rail"), of("Use theirs.")), 2)
+    );
+    space.says(5, "One rail", "Use one.").await;
+    space.looks().await;
+    assert_eq!(stand().await, ["One rail", "", "Use one.", ""]);
+    assert_eq!(
+        (there(), space.told().len()),
+        ((json!("One rail"), of("Use one.")), 3)
+    );
+}
+
+/// What somebody wrote there in the moment before ours is found as well where the look after ours does not come, because Jira has too much of it,
+/// also when the server is started again before the next one.
+#[tokio::test]
+async fn a_text_that_ours_took_the_place_of_is_found_by_a_later_look() {
+    for name in ["texts-later", "texts-again"] {
+        let mut space = Space::writes(name).await;
+        let theirs = json!({"description": of("Use blue."), "summary": "The blue rail"});
+        space.at.with(|there| there.writes_before = vec![theirs]);
+        for number in [5, 6] {
+            space.says(number, "The red rail", "Use red.").await;
+        }
+        let busy = || Said::json(429, &json!({})).with("Retry-After", "0");
+        let is_too_much = async {
+            space
+                .at
+                .with(|there| there.refuses = vec![busy(), busy(), busy()])
+        };
+        space
+            .looks_while("1004105 description summary", is_too_much)
+            .await;
+        assert!(!space.stands().await["held"].is_null());
+        assert_eq!(space.at.fields(0, "QUAY-5")["summary"], "The red rail");
+        if name == "texts-again" {
+            space.follower = Arc::default();
+            space.with.trello = Arc::new(Jira::new(setting(&space.at)));
+            space.with.disk = Arc::new(Disk::of::<Jira>(&space.rig.data, [7; 32]).unwrap());
+            space.with.arrivals.knows(&space.with.disk);
+        }
+        let both = ["The blue rail", "The red rail", "Use blue.", "Use red."];
+        for minutes in [1, 1, 61] {
+            space.after(minutes).await;
+            assert_eq!(space.texts(5).await, both, "{name}");
+        }
+        assert_eq!(space.texts(6).await, ["The red rail", "", "Use red.", ""]);
+        assert_eq!(space.at.fields(0, "QUAY-6")["summary"], "The red rail");
+    }
 }
 
 /// Where the files of a space come and changes go, no file goes: not one that is added here, not one that a comment shows, and one that came
@@ -315,7 +700,7 @@ async fn a_step_that_jira_refuses_stays_here_with_its_words() {
     assert_eq!((space.told().len(), space.stays().await), (3, stays));
     space.after(61).await;
     space.after(1).await;
-    assert_eq!(space.told().len(), 4);
+    assert_eq!(space.told()[3..], ["1004104 21", "1004104 rank"]);
     assert_eq!(
         (space.status("QUAY-4").as_str(), space.stays().await),
         ("In review", Value::Null)
@@ -409,7 +794,8 @@ async fn what_is_done_here_while_a_step_is_on_its_way_stands() {
     );
     let (before, told) = (space.cursor().await, space.told().len());
     space.after(61).await;
-    assert_eq!((space.cursor().await, space.told().len(), told), (before, 5, 5));
+    // Five steps, and the place after each of the three that led to a list.
+    assert_eq!((space.cursor().await, space.told().len(), told), (before, 8, 8));
 }
 
 /// Jira says that it was too much: what was to go waits for as long as Jira wants, and goes then, once.
@@ -594,7 +980,7 @@ async fn finished_work_is_written_to_still() {
     assert_eq!(space.told().len(), 1);
     space.moves(5, "In review").await;
     space.after(1).await;
-    assert_eq!(space.told(), ["1004105 comment", "1004105 41"]);
+    assert_eq!(space.told(), ["1004105 comment", "1004105 41", "1004105 rank"]);
     space.after(61).await;
     let item = space.item(5).await;
     let is = (
@@ -636,6 +1022,50 @@ async fn dropped_work_goes_where_the_owner_said() {
         "to": "Not going to happen"}]);
     assert_eq!(space.stays().await, stays);
     assert_eq!(space.stands().await["writes"]["since"], yes, "it is the same yes");
+}
+
+/// Who has a work item and where it stands in its list stay here where the account may not say them in Jira. The rest goes, nobody asks Jira for
+/// them, and the page says it. Once the account may, they go.
+#[tokio::test]
+async fn what_the_account_may_not_say_there_stays_here() {
+    let space = Space::writes("rights-some").await;
+    space.at.with(|there| there.lacks = Some("ASSIGN_ISSUES"));
+    space.after(61).await;
+    assert_eq!(space.stands().await["writes"]["lacks"], json!(["assign"]));
+    let had = space.at.fields(0, "QUAY-13")["assignee"].clone();
+    space.gives(13, Some("Mira Lund (Jira 2)")).await;
+    space
+        .does(13, json!({"do": "comment", "text": "It is ready."}))
+        .await;
+    for minutes in [1, 61] {
+        space.after(minutes).await;
+    }
+    assert_eq!(space.told(), ["1004113 comment"]);
+    assert_eq!(space.at.fields(0, "QUAY-13")["assignee"], had);
+    assert_eq!(space.item(13).await["assignee"], "Mira Lund (Jira 2)");
+    space.at.with(|there| there.lacks = None);
+    for minutes in [61, 1] {
+        space.after(minutes).await;
+    }
+    assert_eq!(space.told(), ["1004113 comment", "1004113 assignee"]);
+    assert_eq!(space.stands().await["writes"].get("lacks"), None);
+
+    let to_do = space.at.fields(0, "QUAY-5")["status"].clone();
+    space.at.edit(0, "QUAY-13", |fields| fields["status"] = to_do);
+    space.at.with(|there| there.lacks = Some("SCHEDULE_ISSUES"));
+    space.after(61).await;
+    let other = space.order("To do").await[0];
+    space.puts(other, "To do", "bottom").await;
+    for minutes in [1, 61] {
+        space.after(minutes).await;
+    }
+    assert_eq!((space.told().len(), space.stays().await), (2, Value::Null));
+    assert_eq!(space.order("To do").await.last(), Some(&other));
+    space.at.with(|there| there.lacks = None);
+    for minutes in [61, 1] {
+        space.after(minutes).await;
+    }
+    assert_eq!(space.told()[2..], [format!("10041{other:02} rank")]);
 }
 
 /// An account that may not change the issues any more stops all of it, says so once, and nothing is lost: it goes when the account may again.

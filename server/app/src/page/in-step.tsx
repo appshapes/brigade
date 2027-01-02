@@ -293,7 +293,7 @@ export function ItsWork({ boards, came: all = [], isYours, isOne }: { boards: re
       const why = kept.filter((one) => one.number === number && !isMeant(one));
       const asked = why.find(isAsked);
       const large = larges.find((one) => one.number === number);
-      const says = [asked ? askedSaid(asked) : allStays(why, hasHere(shown, item, its)), large && largeAt(large, files?.goes?.limit)].filter(Boolean).join(" ");
+      const says = [asked ? askedSaid(asked, t) : allStays(why, hasHere(shown, item, its)), large && largeAt(large, files?.goes?.limit)].filter(Boolean).join(" ");
       return says ? [{ item, board: its.id, says, waits: why.some((one) => one.why === "waits"), isUnread: why.some((one) => one.why === "unread") }] : [];
     });
   });
@@ -311,8 +311,8 @@ export function ItsWork({ boards, came: all = [], isYours, isOne }: { boards: re
   return (
     <>
       {isSeen && <Waiting board={isSeen} isYours={isYours} close={() => (setSeen(undefined), copied.length === 0 && document.querySelector<HTMLElement>(".page h1")?.focus({ preventScroll: true }))} />}
-      {waiting > 1 && <p className="quiet small">{waitSaid(waiting)}</p>}
-      {unread > 0 && <div className="lost" role="note"><p>{unreadSaid(unread)}</p></div>}
+      {waiting > 1 && <p className="quiet small">{waitSaid(waiting, t)}</p>}
+      {unread > 0 && <div className="lost" role="note"><p>{unreadSaid(unread, t)}</p></div>}
       {here.length > 0 && (
         <Its name={`Does not go to ${t.tool}`} count={here.length}>
           <Some of={here}>{({ item, board, says }) => <Row key={`${board} ${item.id}`} id={item.id} number={numbered(item)} title={item.title} says={`${on(board)}${says}`} mark={<ListMark shown={shown} list={item.list} />} />}</Some>

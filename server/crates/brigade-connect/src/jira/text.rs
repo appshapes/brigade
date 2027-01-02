@@ -9,6 +9,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 
 use super::names::has_address;
+use super::tree::is_web;
 use crate::trello::or_none;
 use crate::withheld::is_language;
 
@@ -228,8 +229,12 @@ impl Reads {
             let mark = mark(nth, entry);
             let text = self.blocks(&entry.content, "\n");
             let begins = entry.content.first();
-            // Only words can stand on the line of the mark: a list or a code there would be read as words.
-            let is_words = begins.is_none_or(|first| first.is_among_words() || first.is == "paragraph");
+            // Only words can stand on the line of the mark: a list or a code there would be read as words. Jira has a list begin with no words in
+            // a paragraph of its own.
+            let has_words = |first: &Node| {
+                first.is == "paragraph" && (!first.content.is_empty() || entry.content.len() == 1)
+            };
+            let is_words = begins.is_none_or(|first| first.is_among_words() || has_words(first));
             let width = mark.find(' ').unwrap_or(mark.len()) + 1;
             let text = within(&text, width);
             out.push(match is_words {
@@ -344,6 +349,8 @@ impl Reads {
                     piece.text = node.says();
                 }
             }
+            // Of another address than one of the web the words alone would go back.
+            self.is_whole &= piece.link.is_empty() || is_web(piece.link.trim());
             let Piece {
                 link,
                 is_strong,
@@ -756,6 +763,16 @@ mod tests {
             words(&json!([{"type": "inlineCard", "attrs": {"data": {"name": "x"}}}])),
             "",
         );
+        // None of these would be a link any more once the text goes back there.
+        for to in [
+            "mailto:pier@example.com",
+            "tel:+1555",
+            "#the-pier",
+            "/browse/PIER-4",
+        ] {
+            let read = words(&json!([link("the pier", to)]));
+            assert!(!read.is_whole && read.text.contains("the pier"), "{to}");
+        }
     }
 
     /// What finds a password reads Markdown: both have to mean the same by a block of code and by a cell.
