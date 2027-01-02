@@ -83,6 +83,8 @@ pub struct Space {
     history: BTreeMap<String, Vec<Value>>,
     /// How often something was changed in it.
     times: u32,
+    /// When something in it was changed last, as it says itself, to a thousandth of a second: no two changes have one time.
+    at: i64,
     /// What the account put on the issues that it made, each with the id of its issue and with when.
     made: Vec<(String, Value, Instant)>,
     /// How many issues were moved away of which it does not say so yet.
@@ -195,6 +197,7 @@ impl Space {
             times: 0,
             made: Vec::new(),
             moved: 0,
+            at: 0,
             is_shut: false,
         }
     }
@@ -236,7 +239,15 @@ impl Space {
         let total = insight["totalIssueCount"].as_i64().unwrap();
         insight["totalIssueCount"] = (total + more - std::mem::take(&mut self.moved)).into();
         self.times += 1;
-        insight["lastIssueUpdateTime"] = format!("2026-12-29T15:12:09.{:03}+0000", self.times).into();
+        self.at = now_to_ms().max(self.at + 1);
+        insight["lastIssueUpdateTime"] = json!(
+            Moment {
+                seconds: self.at / 1000,
+                nanos: u32::try_from(self.at % 1000).unwrap() * 1_000_000
+            }
+            .rfc3339()
+            .replace('Z', "+0000")
+        );
     }
 
     /// All comments of one of its issues.
@@ -310,6 +321,11 @@ fn page(asked: &Asked, all: &[Value], of: &str) -> Said {
 /// Now, as Jira writes it.
 pub fn now_there() -> String {
     written(now())
+}
+
+fn now_to_ms() -> i64 {
+    let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+    i64::try_from(since.as_millis()).unwrap()
 }
 
 fn now() -> i64 {
@@ -1190,6 +1206,11 @@ impl Jira {
     /// The first half of that: the space counts one less, and the search has it still.
     pub fn counts_less(&self, nth: usize) {
         self.with(|there| there.spaces[nth].has_changed(-1));
+    }
+
+    /// Somebody makes an issue that only some people there may see.
+    pub fn hides_one(&self, nth: usize) {
+        self.with(|there| there.spaces[nth].has_changed(1));
     }
 
     pub fn shows_no_more(&self, nth: usize, key: &str) {

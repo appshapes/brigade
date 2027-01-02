@@ -284,3 +284,53 @@ async fn an_issue_that_only_some_may_read_in_its_new_space_does_not_end() {
     assert_eq!(all.len(), 1, "{all:?}");
     assert_eq!(is_at(&all[0]), ["PIER-41", "Pier desk", "In Progress", "open"]);
 }
+
+/// Jira counts an issue that was moved away until something else changes in the space that it left, and that says nothing of restricted work.
+#[tokio::test]
+async fn an_issue_that_was_moved_away_is_not_taken_for_a_hidden_one() {
+    let mut space = Space::and_another("counts-late").await;
+    let hidden = async || space.stands().await["space"]["hidden"].clone();
+    assert_eq!(hidden().await, 2, "only some may see them, from the beginning");
+    space.goes_over("QUAY-5", "PIER-41");
+    space.goes_over("QUAY-15", "PIER-77");
+    space.after(61).await;
+    assert_eq!(hidden().await, 2, "the rows of all were read");
+    space.after(24 * 60 + 1).await;
+    assert_eq!(hidden().await, 2, "it was read whole");
+    // The server is started again, and remembers nothing of what the space had.
+    space.with.trello = Arc::new(Jira::new(setting(&space.at)));
+    space.follower = Arc::default();
+    space.looks().await;
+    assert_eq!(space.stands().await["space"]["hidden"], 2, "it was started anew");
+    let hidden = async || space.stands().await["space"]["hidden"].clone();
+
+    // With the next change there Jira's count is right again, and what it hides is said as before.
+    space.at.hides_one(0);
+    space.after(24 * 60 + 1).await;
+    assert_eq!(hidden().await, 3);
+    space.goes_over("QUAY-4", "PIER-42");
+    space.after(24 * 60 + 1).await;
+    assert_eq!(hidden().await, 3, "one more went away");
+    // It comes back, where it is counted and seen.
+    space.at.moves_away(PIER, "PIER-42", (0, "QUAY-402"));
+    space.after(24 * 60 + 1).await;
+    assert_eq!(hidden().await, 3);
+}
+
+/// The same where nobody follows the space that it goes to.
+#[tokio::test]
+async fn nor_is_one_that_went_where_nobody_follows() {
+    let space = Space::new("counts-late-away").await;
+    space.looks().await;
+    let hidden = async || space.stands().await["space"]["hidden"].clone();
+    assert_eq!(hidden().await, 2, "only some may see them, from the beginning");
+    // One that is deleted is out of Jira's count at once.
+    space.at.deletes(0, "QUAY-12");
+    space.at.moves_away(0, "QUAY-13", (PIER, "PIER-78"));
+    space.at.moves_away(0, "QUAY-15", (PIER, "PIER-79"));
+    space.after(61).await;
+    space.after(1).await;
+    assert_eq!(space.item(15).await["elsewhere"]["stands"], "moved");
+    assert_eq!(space.item(12).await["elsewhere"]["stands"], "deleted");
+    assert_eq!(hidden().await, 2);
+}

@@ -285,6 +285,8 @@ pub struct Said {
     /// written for another board, or for none.
     pub on: (String, String),
     pub on_since: Option<Instant>,
+    /// The boards there that its card was moved away from, by their ids, each with when it was seen last that it had gone.
+    pub left: Vec<(String, Instant)>,
     /// What tells the changes that the tool made of the work item so far from any others: whoever remembers something beside them can
     /// see whether they are still the same.
     pub so_far: u64,
@@ -848,6 +850,12 @@ impl Item {
                 _ => Default::default(),
             };
             if said.on != on {
+                // One that was deleted, or that the team let go of, was not moved away.
+                let had = std::mem::take(&mut said.on.1);
+                if !had.is_empty() && had != on.1 && (from.stands == MOVED || !on.1.is_empty()) {
+                    said.left.retain(|(board, _)| *board != had);
+                    said.left.push((had, change.at));
+                }
                 (said.on, said.on_since) = (on, Some(change.at));
             }
         }

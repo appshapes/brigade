@@ -172,6 +172,8 @@ pub struct SourceBoard {
     pub stays: Vec<StaysThere>,
     /// What else stays there, counted, where the board was read whole.
     pub behind: Vec<Behind>,
+    /// As of when the tool counted those that it does not show, where it says that.
+    pub counted: Option<Instant>,
     /// None where they were not read. Else each one that was, also one that is out.
     pub releases: Option<Vec<SourceRelease>>,
     /// What they are there; none where the tool has no releases.

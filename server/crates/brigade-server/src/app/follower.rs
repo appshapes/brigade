@@ -22,7 +22,7 @@ use brigade_connect::back::{
     Back, Between, Field, Goes, Marks, Stayed, Stays, Way, Went, due, marks, way as way_back,
 };
 use brigade_connect::copies::{Issue, Those};
-use brigade_connect::jira::JIRA;
+use brigade_connect::jira::{JIRA, went_since};
 use brigade_connect::made::{New, QUIET_AT_MOST};
 use brigade_connect::numbers::settle;
 use brigade_connect::releases::ReleasesHere;
@@ -1415,6 +1415,7 @@ impl Follower {
         if cards > 0 {
             kept.changed = Some(instant(now()));
         }
+        let closed = closed(with, work, &look.source).await;
         let keeping = self.keeping.lock().await;
         kept.tried = self.at(with, work, |its| its.kept.tried.clone());
         keeps(with, work, kept.clone()).await;
@@ -1476,16 +1477,7 @@ impl Follower {
                 its.stands.archived = Arc::new(archived);
             }
             its.stands.copies = Arc::new(copies);
-            let behind = { look.source.boards.iter() }.flat_map(|board| &board.behind);
-            let (mut for_some, mut hidden) = (0, 0);
-            for behind in behind {
-                match behind {
-                    Behind::ForSome(count) => for_some = *count,
-                    Behind::Hidden(count) => hidden = *count,
-                    _ => {}
-                }
-            }
-            its.stands.closed = Some((for_some, hidden));
+            its.stands.closed = Some(closed);
             match &mut its.stands.colours {
                 Some(had) if !look.is_whole => had.extend(colours),
                 had => *had = Some(colours),
@@ -1591,6 +1583,37 @@ async fn releases_here<T: There>(with: &With<T>, work: &AtWork) -> Result<Releas
     looked.await?;
     let here = std::mem::take(&mut *held(&here));
     Ok(here)
+}
+
+/// How many cards are for some people there, and how many more there seem to be that the account is not shown, once the team's board has what
+/// the look found.
+async fn closed<T: There>(with: &With<T>, work: &AtWork, source: &Source) -> (usize, usize) {
+    let (mut for_some, mut hidden, mut counted) = (0, 0, None);
+    for board in &source.boards {
+        counted = board.counted.or(counted);
+        for behind in &board.behind {
+            match behind {
+                Behind::ForSome(count) => for_some = *count,
+                Behind::Hidden(count) => hidden = *count,
+                _ => {}
+            }
+        }
+    }
+    if let (1.., Some(counted)) = (hidden, counted) {
+        let went = Arc::new(Mutex::new(0));
+        let (says, space) = (Arc::clone(&went), work.board.clone());
+        let made = move |here: &Looking, _| {
+            *held(&says) = went_since(&here.board, &space, counted);
+            Ok(Coming::default())
+        };
+        // Where the board cannot be asked now, the number is an "up to" all the same, and nothing else waits for it.
+        let _ = with
+            .arrivals
+            .write(&with.folds, &with.engine, (work, None), made)
+            .await;
+        hidden -= hidden.min(*held(&went));
+    }
+    (for_some, hidden)
 }
 
 /// What the tool did not take of a card, with its own words: the way that it was to go, or else something of it.
