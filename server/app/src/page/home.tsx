@@ -9,7 +9,7 @@ import { useFocusBack } from "./back.ts";
 import { asksYou } from "./decision.tsx";
 import { follow, linesOf, takenIn, type AskedLine } from "../core/asked.ts";
 import { textOf } from "../core/decided.ts";
-import { backWords, notOut } from "../core/changed.ts";
+import { backWords, cameOut, notOut, outWords } from "../core/changed.ts";
 import { inTool, lastOf, toolName } from "../core/elsewhere.ts";
 import { happened, toldInOne, type ToldOfOne } from "../core/followed.ts";
 import { boardsWait } from "../core/workspace.ts";
@@ -47,8 +47,8 @@ export function HomePage(): ReactNode {
   const [since] = useState(() => lookedAt(whose));
   const newest = useRef("");
   const told = useTold();
-  const back = useMemo(() => takenBack(shown), [shown]);
-  newest.current = [...shown.items.map(({ updated_at }) => updated_at), ...told.map(({ at }) => at), ...back.map(({ at }) => at)].reduce((last, at) => (at > last ? at : last), "");
+  const releases = useMemo(() => toldOfReleases(shown), [shown]);
+  newest.current = [...shown.items.map(({ updated_at }) => updated_at), ...told.map(({ at }) => at), ...releases.map(({ at }) => at)].reduce((last, at) => (at > last ? at : last), "");
   useEffect(() => {
     // Whichever is earlier, of the last change that was there and of now: a clock that is ahead, here or at a colleague's,
     // would have what comes next count as seen.
@@ -75,12 +75,12 @@ export function HomePage(): ReactNode {
   const mine = useMemo(() => shown.items.filter((item) => isOf(item, shown.you) && !item.kind && isWork(item)), [shown]);
   // What came with a board of another tool is that board's one line, and has one of its own from its first change on.
   const changed = useMemo(() => {
-    // And so is what came back with a release that was taken back.
-    const withIt = new Set(back.flatMap(({ with_it = [] }) => with_it));
+    // And so is what a release alone changed, when it came out or was taken back.
+    const withIt = new Set(releases.flatMap(({ with_it = [] }) => with_it));
     const items = shown.items.filter((item) => !item.as_it_came && !withIt.has(item.id)).sort(lastChanged).slice(0, CHANGED);
-    const lines = [...back, ...items.map((item) => ({ at: item.updated_at, item })), ...told.map((board) => ({ at: board.at, board }))];
+    const lines = [...releases, ...items.map((item) => ({ at: item.updated_at, item })), ...told.map((board) => ({ at: board.at, board }))];
     return lines.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0)).slice(0, CHANGED);
-  }, [shown, told, back]);
+  }, [shown, told, releases]);
   const last = useLastShown();
   const waiting = useWaiting();
   const asked = useAskedOfYou();
@@ -706,12 +706,19 @@ function BoardsWait({ title, says }: { title: string; says: string }) {
   );
 }
 
-type BackLine = NonNullable<ReleaseName["taken_back"]> & { release: ReleaseName };
-const takenBack = ({ projects = [] }: Shown): BackLine[] =>
-  projects.flatMap(({ releases = [] }) => releases.flatMap((release) => (release.taken_back ? [{ ...release.taken_back, release }] : [])));
+type ToldOfRelease = Omit<NonNullable<ReleaseName["taken_back"]>, "had_carried"> & { release: ReleaseName; title: string; /** What is said of its work, and in place of a name where nobody is known. */ of: string; there: string };
+const toldOfReleases = (shown: Shown): ToldOfRelease[] =>
+  (shown.projects ?? []).flatMap(({ releases = [] }) => releases).flatMap((release) => {
+    const { taken_back: back, came_out: out } = release;
+    const name = releaseName(release);
+    return [
+      ...(back ? [{ ...back, release, title: notOut(name), of: backWords(shown, back), there: "Taken back" }] : []),
+      ...(out ? [{ ...out, release, title: cameOut(name), of: outWords(out), there: "Out" }] : []),
+    ];
+  });
 
-type ChangedLine = { at: string } & ({ item: Item } | { board: ToldOfOne } | BackLine);
-/** What changed last, one line for each work item, one for a board of another tool and one for a release that was taken back. Those that changed since the last look are marked. */
+type ChangedLine = { at: string } & ({ item: Item } | { board: ToldOfOne } | ToldOfRelease);
+/** What changed last, one line for each work item, one for a board of another tool and one for a release that came out or was taken back. Those that changed since the last look are marked. */
 function Changed({ lines, since, isEmpty }: { lines: ChangedLine[]; since: string | undefined; isEmpty: boolean }) {
   // What came with a board is told of once the server has said what happened to that board.
   const isOn = useFollows();
@@ -738,18 +745,18 @@ function Changed({ lines, since, isEmpty }: { lines: ChangedLine[]; since: strin
   );
 }
 
-/** A release that was taken back, with what became of its work, which leads to it. */
-function ReleaseLine({ line, fresh }: { line: BackLine; fresh: boolean }) {
+/** A release that came out or was taken back, with what became of its work, which leads to it. */
+function ReleaseLine({ line, fresh }: { line: ToldOfRelease; fresh: boolean }) {
   const shown = useShown();
   const to = useToRelease();
-  const { release, by, by_id, theirs } = line;
+  const { release, title, of, there, by, by_id, theirs } = line;
   return (
     <li>
       <a {...to(release.id)} className={fresh ? "fresh" : undefined}>
         <Writer shown={shown} name={by} id={by_id} theirs={theirs} />
         <span className="change">
-          <span className="title">{notOut(releaseName(release))}</span>
-          <span className="quiet small cut">{!by && theirs ? `Taken back ${inTool(theirs.tool)}` : <Who shown={shown} name={by} id={by_id} theirs={theirs} />}{[backWords(shown, line)].filter(Boolean).map((words) => ` · ${words}`)}</span>
+          <span className="title">{title}</span>
+          <span className="quiet small cut">{!by && theirs ? `${there} ${inTool(theirs.tool)}` : <Who shown={shown} name={by} id={by_id} theirs={theirs} />}{of && ` · ${of}`}</span>
         </span>
         {fresh && <New />}
         <span className="quiet small end"><When at={line.at} /></span>

@@ -266,7 +266,11 @@ impl Jira {
                     (its.rows, its.nth) = (Some(Instant::now()), its.nth + 1);
                 };
                 let how = (since.as_secs() / 60 + 1, are_all, were_read);
-                let read = reading::again(&self.calls, id, &mut kept, how, (&settled, at)).await;
+                let going = match &what {
+                    What::Cards(cards, _) => cards,
+                    _ => &BTreeSet::new(),
+                };
+                let read = reading::again(&self.calls, id, &mut kept, how, going, (&settled, at)).await;
                 if let Err(trouble) = read
                     && trouble != Trouble::Unread
                 {
@@ -444,8 +448,9 @@ impl There for Jira {
         Vec::new()
     }
 
-    async fn bars(&self, _: &str) -> Result<Option<Bar>, Trouble> {
-        Ok(Some(Bar::Key))
+    async fn bars(&self, space: &str) -> Result<Option<Bar>, Trouble> {
+        let space = space.parse().map_err(|_| Trouble::Gone)?;
+        Ok(self.rights(space).await?.1)
     }
 
     async fn turn(&self) {}

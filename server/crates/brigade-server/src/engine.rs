@@ -1501,6 +1501,7 @@ impl Engine {
                 };
                 let is_on = tool::is_on(team, tool.key);
                 for (board, followed) in &connection.boards {
+                    let followed = followed.at_work(tool.key);
                     let is_wanted = match which {
                         Which::Unfinished => is_on && followed.is_unfinished(),
                         Which::Here => followed.is == Stage::Here,
@@ -1516,7 +1517,7 @@ impl Engine {
                             is_on,
                             has_files: team.trials.contains_key(FILES.name),
                             stands_at: self.stands(&team.team_ref).map(|(_, position)| position),
-                            followed: followed.clone(),
+                            followed,
                             is_beside: !connection.is_all_anew(),
                             whole: connection.whole.clone(),
                             for_others: connections::written_for_others(

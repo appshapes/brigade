@@ -871,7 +871,7 @@ func (b *Board) fold(id string, changes []*Change) *Item {
 		if c.Set != nil && c.Theirs != nil {
 			right = b.putRight(it, c.Set.Elsewhere)
 		}
-		what := it.apply(c.Set, shown, b.assignee(c), c.Theirs != nil)
+		what := it.apply(c.Set, shown, b.assignee(c), c.Theirs)
 		own := len(right)
 		if len(right) > 0 {
 			if i := slices.Index(what, "assigned to "+it.Assignee); i >= 0 {
@@ -1036,9 +1036,9 @@ func (b *Board) nameEach(waits []Wait, at time.Time) {
 // apply sets on the item the fields s sets, and says what changed, each
 // in a few fixed words; a field set to the value it has says nothing.
 // shown is a list's name, or its key when the board has no such list, and
-// to is whom s assigns the item to. isTheirs is whether the change came
+// to is whom s assigns the item to. theirs is there when the change came
 // from another tool.
-func (it *Item) apply(s *Fields, shown func(key string) string, to *assignee, isTheirs bool) []string {
+func (it *Item) apply(s *Fields, shown func(key string) string, to *assignee, theirs *Theirs) []string {
 	if s == nil {
 		return nil
 	}
@@ -1046,9 +1046,9 @@ func (it *Item) apply(s *Fields, shown func(key string) string, to *assignee, is
 	if s.Number != nil && *s.Number != it.Number {
 		switch was := it.Number; {
 		case was == 0:
-		case isTheirs && was%roundNumbers == 0:
+		case theirs != nil && was%roundNumbers == 0:
 			it.lifted = max(it.lifted, was)
-		case isTheirs && *s.Number%roundNumbers == 0:
+		case theirs != nil && *s.Number%roundNumbers == 0:
 			it.Former = append(it.Former, was)
 		default:
 			what = append(what, "renumbered from "+strconv.Itoa(was)+" to "+strconv.Itoa(*s.Number))
@@ -1156,7 +1156,11 @@ func (it *Item) apply(s *Fields, shown func(key string) string, to *assignee, is
 	what = append(what, s.Serves.apply(&it.Serves, maxLinksRead, "said what it serves", "said that it serves nothing now")...)
 	what = append(what, s.Breaks.apply(&it.Breaks, maxLinksRead, "said what it breaks", "said that it breaks nothing now")...)
 	what = append(what, s.Releases.apply(&it.Releases, maxReleasesRead, "said which release it is for", "said that it is for no release now")...)
-	return append(what, it.fromElsewhere(s.Elsewhere, s.State != nil)...)
+	why := ""
+	if theirs != nil {
+		why = theirs.Why
+	}
+	return append(what, it.fromElsewhere(s.Elsewhere, s.State != nil, why)...)
 }
 
 // ListShown is the list a reader is shown the item in: the list's name,

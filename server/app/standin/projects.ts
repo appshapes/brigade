@@ -2,7 +2,7 @@
 
 import { randomBytes } from "node:crypto";
 import type {
-  ActAnswer, Cause, Changed, Comment, DecisionLine, Event, Finished, Mark, Project, ProjectAct, ProjectLimits, ProjectRow, ProjectText, Requirement, RequirementWhole, Still, Texts, ToSay, Wait, Work,
+  ActAnswer, Cause, Changed, Comment, DecisionLine, Event, Finished, Mark, Project, ProjectAct, ProjectLimits, ProjectRow, ProjectText, ReleaseName, Requirement, RequirementWhole, Still, Texts, ToSay, Wait, Work,
 } from "../src/shapes.ts";
 import { isAwaiting } from "../src/core/project.ts";
 import { written, type Versions } from "./texts.ts";
@@ -99,7 +99,9 @@ export class Projects {
       return {
         id, name, releases: one.project.releases.map(({ id, line, name, published, dropped, had_carried }) => {
           const back = !published && !dropped && this.back.get(id);
-          return { id, name, ...(line && { line }), ...(published && { published }), ...(dropped && { dropped }), ...(back && { taken_back: { ...back, ...(had_carried && { had_carried, with_it: [...this.items()].filter(({ id, history }) => had_carried.includes(id) && history.at(-1)?.at === back.at && history.at(-1)!.what === "reopened").map(({ id }) => id) }) } }) };
+          const out = published && !dropped && this.out.get(id);
+          return { id, name, ...(line && { line }), ...(published && { published }), ...(dropped && { dropped }), ...(back && { taken_back: { ...back, ...(had_carried && { had_carried, with_it: [...this.items()].filter(({ id, history }) => had_carried.includes(id) && history.at(-1)?.at === back.at && /^reopened(; its (version is not out|epic is not done) now in Jira)?$/.test(history.at(-1)!.what)).map(({ id }) => id) }) } }),
+            ...(out && { came_out: { ...out, with_it: [...this.items()].filter(({ id, history }) => out.with_it?.includes(id) && history.at(-1)?.at === out.at).map(({ id }) => id) } }) };
         }), requirements: requirements.length, holds: count("holds"), in_part: count("in_part"), does_not_hold: count("not_yet", "no_longer"), unsaid: count("unsaid"),
         ...(count("no_longer") > 0 && { no_longer: count("no_longer") }), ...(requirements.some((one) => isAwaiting(page, one)) && { awaits: requirements.filter((one) => isAwaiting(page, one)).length }),
         in_doubt: requirements.filter(({ doubt }) => doubt).length, changed: one.at,
@@ -118,7 +120,9 @@ export class Projects {
   }
 
   /** The releases that somebody took back in another tool, with when and who. */
-  readonly back = new Map<string, Pick<Changed, "at" | "by" | "theirs">>();
+  readonly back = new Map<string, Pick<Changed, "at" | "by" | "by_id" | "theirs">>();
+  /** Those that came out in another tool, with what became of their work. */
+  readonly out = new Map<string, NonNullable<ReleaseName["came_out"]>>();
 
   notesOf(release: string): ProjectText {
     if (![...this.all.values()].some(({ project }) => project.releases.some(({ id }) => id === release))) refuse("not_found", "no_such_release", "The board has no such release.");

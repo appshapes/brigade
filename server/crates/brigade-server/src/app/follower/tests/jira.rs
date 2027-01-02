@@ -3,10 +3,11 @@
 use brigade_board::Board;
 use brigade_board::releases::Release;
 use brigade_connect::jira::Settled;
-use brigade_connect::source::{Attached, NotHere};
+use brigade_connect::source::{Attached, NotHere, To, Wants, Way, Ways, When};
 use brigade_core::access::Act;
 use brigade_core::connections::FilesSay;
 use brigade_core::trials::{FILES, For, JIRA as TRIAL};
+use brigade_scratch::Scratch;
 
 use super::super::files::One;
 use super::files::{names, picture, store_of};
@@ -17,6 +18,7 @@ use crate::gateway::jira::Jira as StandIn;
 use crate::gateway::standin::{Asked, Said};
 use crate::jira::Jira;
 use crate::jira::tests::{code, page, setting, time_passes as there};
+use crate::trello::looks::Rows;
 
 mod copies;
 
@@ -76,11 +78,18 @@ impl Space {
 
     /// Nobody has looked at it yet.
     async fn unseen(name: &str, key: &'static str) -> Self {
+        let space = Self::beside(Rig::new(&format!("jira-{name}")).await, key);
+        space.turns(Some(For::Everybody)).await;
+        space
+    }
+
+    /// A Jira with that space, and the server of the rig, which follows whatever the rig's team does.
+    fn beside(rig: Rig, key: &'static str) -> Self {
         let spaces = match key {
             "QUAY" => ["versions", "epics"],
             _ => ["epics", "versions"],
         };
-        let (rig, at) = (Rig::new(&format!("jira-{name}")).await, StandIn::start(&spaces));
+        let at = StandIn::start(&spaces);
         let space = Self {
             with: With {
                 folds: Arc::clone(&rig.folds),
@@ -102,8 +111,15 @@ impl Space {
             at,
         };
         space.with.arrivals.knows(&space.with.disk);
-        space.turns(Some(For::Everybody)).await;
         space
+    }
+
+    /// A server on the directory that the released 0.77.0 left, which does not know how a space is read: see [`write_what_0_77_0_leaves`].
+    async fn that_lost_its_way() -> Self {
+        let data = Scratch::new("jira-way-lost");
+        copied(&way_lost().join("data"), &data);
+        let team = std::fs::read_to_string(way_lost().join("team")).unwrap();
+        Self::beside(Rig::on(data, team.trim().to_owned()).await, "QUAY")
     }
 
     /// The team's owner turns Jira on for them, or off.
@@ -332,6 +348,80 @@ async fn what_changes_there_changes_here_within_a_minute() {
     assert_eq!(space.at.count("search/jql"), asked);
 }
 
+/// An issue that something is about to go to is read with its ways, though nobody changed it. That writes nothing here, and no other issue is
+/// read for it.
+#[tokio::test]
+async fn an_issue_that_something_goes_to_is_read_with_its_ways() {
+    let space = Space::new("ways").await;
+    space.looks().await;
+    space.after(61).await;
+    let none = json!({});
+    let form = json!({
+        "duedate": {"name": "Due date", "required": true},
+        "resolution": {"name": "Resolution", "required": true},
+    });
+    space.at.opens(
+        0,
+        "QUAY-4",
+        &[("11", "10101", none.clone()), ("21", "10104", none)],
+    );
+    space.at.opens(0, "QUAY-5", &[("31", "10102", form)]);
+    space
+        .at
+        .edit(0, "QUAY-5", |fields| fields["duedate"] = Value::Null);
+    space.after(1).await;
+    let before = space.cursor().await;
+    let rows = space.at.count("search/jql");
+    let work = space.with.followed().await.unwrap().remove(0);
+    let looks = async || {
+        let cards = ["1004104", "1004105"].map(str::to_owned);
+        let what = What::Cards(BTreeSet::from(cards), Rows::new());
+        let look = space
+            .follower
+            .looks(&space.with, &work, what, (None, false))
+            .await;
+        let look = look.ok().flatten().unwrap();
+        let cards = look.source.boards[0].cards.iter();
+        let ways: BTreeMap<i64, Ways> = cards.map(|card| (card.number, card.ways.clone())).collect();
+        (ways, look.rows.len())
+    };
+    let way = |id: &str, to: &str, wants: &[(&str, When)]| Way {
+        id: id.to_owned(),
+        to: To::List(to.to_owned()),
+        wants: { wants.iter() }
+            .map(|(field, when)| Wants {
+                field: (*field).to_owned(),
+                when: *when,
+            })
+            .collect(),
+    };
+    let (ways, rows_now) = looks().await;
+    // No status was chosen for what ends here.
+    let quay_4 = Ways::These(vec![way("11", "10101", &[])]);
+    let wants = [("Due date", When::Before), ("Resolution", When::OnlyDuring)];
+    let quay_5 = Ways::These(vec![way("31", "10102", &wants)]);
+    assert_eq!(ways, BTreeMap::from([(4, quay_4.clone()), (5, quay_5)]));
+    assert_eq!(rows_now, 7, "where the others stand is known still");
+    let asked = space.at.stand_in.asked();
+    let by_itself = |id: &str| { asked.iter() }.filter(|one| one.named().ends_with(id)).count();
+    assert_eq!((by_itself("/issue/1004104"), by_itself("/issue/1004105")), (0, 1));
+    assert_eq!(space.at.count("search/jql"), rows + 1);
+    // It went meanwhile, and the other one does not wait for that.
+    space.at.with(|there| there.missing = Some("issue/1004105"));
+    assert_eq!(looks().await.0, BTreeMap::from([(4, quay_4), (5, Ways::Unknown)]));
+    space.at.with(|there| there.missing = None);
+    assert_eq!(space.cursor().await, before);
+
+    // An ordinary look asks for none.
+    space.at.edit(0, "QUAY-5", |fields| {
+        fields["summary"] = json!("Say when the pass was read")
+    });
+    space.after(1).await;
+    let asked = space.at.stand_in.asked();
+    let mut bodies = { asked.iter() }.filter(|one| one.named().contains("bulkfetch"));
+    assert!(!bodies.next_back().unwrap().body().contains("transitions"));
+}
+
 /// The rows of all were read and what they showed could not be: the next look asks for that again, and not in an hour.
 #[tokio::test]
 async fn what_could_not_be_read_after_the_rows_is_asked_for_at_the_next_look() {
@@ -475,7 +565,8 @@ async fn what_ends_there_ends_here() {
     assert_eq!(space.item(5).await["state"], "open", "nobody was told of it");
     space.after(61).await;
     let five = space.item(5).await;
-    assert_eq!(how(&five), (json!("done"), json!("done"), json!("ended: done")));
+    let days = json!("ended: done; finished for 14 days in Jira");
+    assert_eq!(how(&five), (json!("done"), json!("done"), days));
     let still = space.cursor().await;
     space.after(61).await;
     assert_eq!(space.cursor().await, still);
@@ -890,6 +981,30 @@ async fn a_version_comes_out_here_as_it_does_there() {
     let board = space.board().await;
     let open = board.items().find(|item| item.number == 4).unwrap();
     assert!(open.releases.is_empty(), "{:?}", open.releases);
+    // Home has one line for it, and for the work that it changed and nobody else did.
+    let (ended, unfinished) = (space.item(7).await, space.item(4).await);
+    let said = ended["history"].as_array().unwrap().last().unwrap();
+    assert_eq!(said["what"], "ended: done; its version is out in Jira", "{said}");
+    let board = space.asks(Question::Board).await;
+    let releases = board["projects"][0]["releases"].as_array().unwrap().iter();
+    let out: Vec<&Value> = releases.filter_map(|one| one.get("came_out")).collect();
+    assert_eq!(out.len(), 1, "{out:?}");
+    assert_eq!(
+        (&out[0]["went"], &out[0]["left"]),
+        (&json!(2), &json!(1)),
+        "{out:?}"
+    );
+    assert_eq!(
+        (&out[0]["at"], &out[0]["theirs"]["tool"]),
+        (&ended["updated_at"], &json!("jira")),
+        "{out:?}"
+    );
+    let with_it: BTreeSet<&str> = { out[0]["with_it"].as_array().unwrap().iter() }
+        .filter_map(Value::as_str)
+        .collect();
+    let long_ago = space.item(6).await;
+    let all = [&ended, &unfinished, &long_ago].map(|one| one["id"].as_str().unwrap());
+    assert_eq!(with_it, BTreeSet::from(all), "{out:?}");
     let after = space.cursor().await;
     space.after(1).await;
     space.after(61).await;
@@ -904,7 +1019,10 @@ async fn a_version_comes_out_here_as_it_does_there() {
     // It is finished there as before. Home has one line for the release and its work, which were changed in one moment.
     let item = space.item(7).await;
     let said = item["history"].as_array().unwrap().last().unwrap();
-    assert_eq!(said["what"], "reopened", "{said}");
+    assert_eq!(
+        said["what"], "reopened; its version is not out now in Jira",
+        "{said}"
+    );
     let board = space.asks(Question::Board).await;
     let releases = board["projects"][0]["releases"].as_array().unwrap().iter();
     let back: Vec<&Value> = releases.filter_map(|one| one.get("taken_back")).collect();
@@ -913,7 +1031,12 @@ async fn a_version_comes_out_here_as_it_does_there() {
     assert_eq!(back[0]["at"], item["updated_at"], "{back:?}");
     let had = back[0]["had_carried"].as_array().unwrap();
     assert!(had.contains(&item["id"]), "{back:?}");
-    assert_eq!(back[0]["with_it"], json!([item["id"]]), "{back:?}");
+    // Also of what was not finished, left it when it came out, and is in it again; and of the one that stays ended, which has nothing newer to say
+    // than that its version is out.
+    let with_it: BTreeSet<&str> = { back[0]["with_it"].as_array().unwrap().iter() }
+        .filter_map(Value::as_str)
+        .collect();
+    assert_eq!(with_it, BTreeSet::from(all), "{back:?}");
     let after = space.cursor().await;
     space.after(61).await;
     assert_eq!(space.cursor().await, after);
@@ -955,7 +1078,162 @@ async fn a_version_comes_out_here_as_it_does_there() {
         back["had_carried"].as_array().unwrap().contains(&item["id"]),
         "{back}"
     );
-    assert_eq!(back.get("with_it"), None, "{back}");
+    // The one that was not finished did.
+    let with_it = back["with_it"].as_array().unwrap();
+    assert!(with_it.contains(&space.item(4).await["id"]), "{back}");
+    assert!(!with_it.contains(&item["id"]), "{back}");
+}
+
+/// The line that Home has for a release whose version came out there, or was taken back.
+async fn line_of(space: &Space, which: &str) -> Value {
+    let board = space.asks(Question::Board).await;
+    let mut releases = board["projects"][0]["releases"].as_array().unwrap().iter();
+    releases
+        .find_map(|one| one.get(which))
+        .cloned()
+        .unwrap_or_default()
+}
+
+fn last_said(item: &Value) -> &str {
+    item["history"].as_array().unwrap().last().unwrap()["what"]
+        .as_str()
+        .unwrap()
+}
+
+/// What is said of work that is back, or that ends, in whatever order things happen here and there, and for how long the release's line
+/// stands for it.
+#[tokio::test]
+async fn work_says_why_it_ends_and_why_it_is_back() {
+    let space = Space::new("why").await;
+    space.looks().await;
+    space.at.moves(0, "QUAY-4", "Shipped");
+    let of = json!([{"id": "10080", "name": "1.8", "released": false, "archived": false}]);
+    space.at.edit(0, "QUAY-7", |fields| fields["fixVersions"] = of);
+    space.after(1).await;
+    let is_out = |is_out: bool| move |version: &mut Value| version["released"] = json!(is_out);
+    space.at.version(0, "1.8", is_out(true));
+    space.after(1).await;
+    let long_ago = space.item(6).await;
+    let (four, seven) = (space.item(4).await, space.item(7).await);
+    for item in [&four, &seven, &long_ago] {
+        assert_eq!(
+            last_said(item),
+            "ended: done; its version is out in Jira",
+            "{item}"
+        );
+    }
+    let out = line_of(&space, "came_out").await;
+    assert_eq!((&out["went"], &out["left"]), (&json!(3), &json!(0)), "{out}");
+    assert_eq!(out["with_it"].as_array().unwrap().len(), 3, "{out}");
+
+    // Somebody opens one of them here, which has a line of its own from then on, and its version is taken back after. It is finished there
+    // as before, so it is not open again there.
+    space
+        .acts(json!({"do": "state", "id": four["id"], "is": "open"}))
+        .await;
+    let out = line_of(&space, "came_out").await;
+    assert_eq!(out["with_it"].as_array().unwrap().len(), 2, "{out}");
+    assert!(!out["with_it"].as_array().unwrap().contains(&four["id"]), "{out}");
+    space.at.version(0, "1.8", is_out(false));
+    space.after(1).await;
+    let (opened, back) = (space.item(4).await, space.item(7).await);
+    assert_eq!(
+        last_said(&opened),
+        "its version is not out now in Jira",
+        "{opened}"
+    );
+    assert_eq!(
+        last_said(&back),
+        "reopened; its version is not out now in Jira",
+        "{back}"
+    );
+    assert_eq!(line_of(&space, "came_out").await, Value::Null);
+    let line = line_of(&space, "taken_back").await;
+    assert_eq!(line["with_it"].as_array().unwrap().len(), 3, "{line}");
+
+    // The version is deleted there after. The release is dropped, and the line says the same as before, for the same work.
+    space.at.deletes_version(0, "1.8");
+    space.after(1).await;
+    space.after(61).await;
+    assert!(space.release("10080").await.0.dropped);
+    assert_eq!(line_of(&space, "taken_back").await, line);
+
+    // What somebody does with one of them later is news of its own.
+    space
+        .acts(json!({"do": "comment", "id": back["id"], "text": "Is this one still wanted?"}))
+        .await;
+    let line = line_of(&space, "taken_back").await;
+    let with_it = line["with_it"].as_array().unwrap();
+    assert_eq!(with_it.len(), 2, "{line}");
+    assert!(!with_it.contains(&back["id"]), "{line}");
+}
+
+/// A version that is taken back and archived in one minute was taken back all the same: Home has that line, and no work is
+/// left saying that it is out.
+#[tokio::test]
+async fn what_is_taken_back_and_gone_in_one_look_was_taken_back() {
+    let space = Space::new("back-and-gone").await;
+    space.looks().await;
+    space
+        .at
+        .version(0, "1.8", |version| version["released"] = json!(true));
+    space.after(1).await;
+    let out = line_of(&space, "came_out").await;
+    assert!(out["went"].as_i64() > Some(0), "{out}");
+    space.at.version(0, "1.8", |version| {
+        version["released"] = json!(false);
+        version["archived"] = json!(true);
+    });
+    space.after(1).await;
+    let release = space.release("10080").await.0;
+    assert_eq!((release.dropped, release.is_out()), (true, false));
+    let line = line_of(&space, "taken_back").await;
+    assert_eq!(line["with_it"], out["with_it"], "{line}");
+    // That its work names it no more comes with the next reading of all, and changes nothing of that.
+    space.after(61).await;
+    assert_eq!(line_of(&space, "taken_back").await, line);
+    let after = space.cursor().await;
+    space.after(61).await;
+    assert_eq!(space.cursor().await, after);
+    // It is released again, and is here as before.
+    space.at.version(0, "1.8", |version| {
+        version["released"] = json!(true);
+        version["archived"] = json!(false);
+    });
+    space.after(1).await;
+    let release = space.release("10080").await.0;
+    assert_eq!((release.dropped, release.is_out()), (false, true));
+}
+
+/// Work that was taken up and finished again there since it ended is back for that, and its version's being taken back in the same minute is not
+/// said to be why. What was dropped there before does not count as work that the version came out without.
+#[tokio::test]
+async fn no_reason_is_said_that_may_be_another() {
+    let space = Space::new("other-why").await;
+    space.looks().await;
+    let of = json!([{"id": "10080", "name": "1.8", "released": false, "archived": false}]);
+    space.at.edit(0, "QUAY-7", |fields| fields["fixVersions"] = of);
+    space.at.moves(0, "QUAY-4", "Not going to happen");
+    space.after(1).await;
+    assert_eq!(space.item(4).await["state"], "dropped");
+    let is_out = |is_out: bool| move |version: &mut Value| version["released"] = json!(is_out);
+    space.at.version(0, "1.8", is_out(true));
+    space.after(1).await;
+    assert_eq!(
+        last_said(&space.item(7).await),
+        "ended: done; its version is out in Jira"
+    );
+    let line = line_of(&space, "came_out").await;
+    assert_eq!((&line["went"], &line["left"]), (&json!(2), &json!(0)), "{line}");
+
+    tokio::time::sleep(Duration::from_millis(1_100)).await;
+    space.at.moves(0, "QUAY-7", "In review");
+    space.at.moves(0, "QUAY-7", "Shipped");
+    space.at.version(0, "1.8", is_out(false));
+    space.after(1).await;
+    let seven = space.item(7).await;
+    assert_eq!(seven["state"], "open", "{seven}");
+    assert!(!last_said(&seven).contains("its version"), "{seven}");
 }
 
 /// Work that somebody here put into another release than it has there, or into none, is said on the page until both have it in the same one.
@@ -1101,6 +1379,12 @@ async fn an_epic_comes_out_here_once_it_is_done_there() {
         !numbers.iter().any(|number| [6, 7, 8].contains(number)),
         "{numbers:?}"
     );
+    let ended = space.item(6).await;
+    assert_eq!(
+        last_said(&ended),
+        "ended: done; its epic is done in Jira",
+        "{ended}"
+    );
     let after = space.cursor().await;
     space.after(61).await;
     assert_eq!(space.cursor().await, after);
@@ -1108,6 +1392,12 @@ async fn an_epic_comes_out_here_once_it_is_done_there() {
     space.at.moves(0, "PIER-1", "In Progress");
     space.after(1).await;
     assert!(!space.release(id).await.0.is_out());
+    let back = space.item(6).await;
+    assert_eq!(
+        last_said(&back),
+        "reopened; its epic is not done now in Jira",
+        "{back}"
+    );
     let numbers = space.numbers().await;
     assert!(
         [6, 7, 8].iter().all(|number| numbers.contains(number)),
@@ -1125,6 +1415,125 @@ async fn an_epic_comes_out_here_once_it_is_done_there() {
     let after = space.cursor().await;
     space.after(61).await;
     assert_eq!(space.cursor().await, after);
+}
+
+/// Where the directory is kept that the released 0.77.0 left of a team with a space of Jira.
+fn way_lost() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/way-lost-0.77.0")
+}
+
+fn copied(from: &std::path::Path, to: &std::path::Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let (path, to) = (entry.path(), to.join(entry.file_name()));
+        match path.is_dir() {
+            true => copied(&path, &to),
+            false => drop(std::fs::copy(&path, &to).unwrap()),
+        }
+    }
+}
+
+/// A server that goes back to 0.77.0 and forward again has lost how a space is read. It reads nothing of it then, in a pause too, and nothing
+/// on the board changes. Its owner lets go of it and brings it again: all of it is known, and stands as it did.
+#[tokio::test]
+async fn a_space_whose_way_of_reading_was_lost_stands_still_until_its_owner_brings_it_again() {
+    let space = Space::that_lost_its_way().await;
+    let all = async || {
+        let board = space.asks(Question::Board).await;
+        let items = board["items"].as_array().unwrap().iter();
+        let of = [
+            "number", "title", "list", "state", "stands", "tags", "assignee", "releases", "key",
+        ];
+        let items = items
+            .map(|item| of.map(|of| item[of].clone()))
+            .collect::<Vec<_>>();
+        (items, board["projects"][0]["releases"].clone())
+    };
+    let (was, before) = (space.cursor().await, all().await);
+    assert_eq!(space.numbers().await, [4, 5, 6, 7, 12, 13, 15]);
+    space.at.moves(0, "QUAY-4", "In review");
+    let pause = async |is_paused| {
+        space
+            .owner(|browser, team, tool, space| ConnectionAsk::Pause(browser, team, tool, space, is_paused))
+            .await;
+    };
+    for minutes in [1, 61] {
+        space.after(minutes).await;
+        pause(true).await;
+        space.after(minutes).await;
+        pause(false).await;
+    }
+    space.after(1).await;
+    assert_eq!((space.cursor().await, space.at.count("search/jql")), (was, 0));
+    assert_eq!(space.stands().await["cut"]["is"], "way_lost");
+
+    // To take it back is no way: nobody would know then either how it is read.
+    let (browser, team) = (Some(DANA.to_owned()), space.team().to_owned());
+    let again = ConnectionAsk::TakeAgain(browser, team, "jira", space.id.clone(), <_>::default());
+    let refused = space.rig.engine.connection(again).await.unwrap_err();
+    assert_eq!(refused.details["reason"], "way_lost");
+
+    space.owner(ConnectionAsk::LetGo).await;
+    assert_eq!(space.rig.works(&space.id, &space.served()).await, None);
+    space.at.moves(0, "QUAY-4", "Under way");
+    space.is_shown().await;
+    space.brings(Answers::default()).await;
+    assert_eq!(space.rig.works(&space.id, &space.served()).await, None);
+    for minutes in [1, 61] {
+        space.after(minutes).await;
+        assert_eq!(all().await, before);
+        assert_eq!(space.stands().await["cut"], Value::Null);
+    }
+}
+
+/// Not a test of this build: it writes the directory above with the binary of the released 0.77.0. It runs only when it is asked for by name,
+/// with the binary and a place where nothing is yet in its environment; `server/testdata/way-lost-0.77.0/README.md` has the command.
+#[tokio::test]
+#[ignore = "writes a fixture with a released server's binary"]
+async fn write_what_0_77_0_leaves() {
+    use std::io::{Read, Write};
+    let (Ok(binary), Ok(out)) = (
+        std::env::var("BRIGADE_RELEASED_SERVER"),
+        std::env::var("BRIGADE_WAY_LOST_OUT"),
+    ) else {
+        return;
+    };
+    let out = std::path::PathBuf::from(out);
+    assert!(!out.exists(), "{} is there already", out.display());
+    let space = Space::new("way-lost-writer").await;
+    space.looks().await;
+    let (data, team) = (Scratch::new("way-lost-data"), space.team().to_owned());
+    copied(&space.rig.data, &data);
+    let address = data.join("address");
+    let mut server = std::process::Command::new(binary)
+        .args(["--log", "file", "--listen", "127.0.0.1:0", "--data"])
+        .arg(&*data)
+        .arg("--address-file")
+        .arg(&address)
+        .spawn()
+        .unwrap();
+    let begun = std::time::Instant::now();
+    while !address.exists() {
+        assert!(begun.elapsed() < Duration::from_secs(60) && server.try_wait().unwrap().is_none());
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    // One change, so that it writes its own snapshot when it stops.
+    let at = std::fs::read_to_string(&address).unwrap();
+    let at = at.trim().trim_start_matches("http://").to_owned();
+    let asks = json!({"team_name": "another", "human_label": "kim"}).to_string();
+    let mut to = std::net::TcpStream::connect(&at).unwrap();
+    write!(to, "POST /v1/team/create HTTP/1.1\r\nhost: {at}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{asks}", asks.len()).unwrap();
+    let mut said = String::new();
+    to.read_to_string(&mut said).unwrap();
+    assert!(said.starts_with("HTTP/1.1 200"), "{said}");
+    let stops = std::process::Command::new("kill")
+        .arg(server.id().to_string())
+        .status();
+    assert!(stops.unwrap().success() && server.wait().unwrap().success());
+    std::fs::remove_file(&address).unwrap();
+    copied(&data, &out.join("data"));
+    std::fs::write(out.join("team"), format!("{team}\n")).unwrap();
 }
 
 /// The one file of QUAY-4 that a test speaks of is `tunnel.png`, whose id there is 1.

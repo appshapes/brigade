@@ -21,7 +21,7 @@ test("what becomes of copies is said in the designer's words, and nothing is sai
     "Jira’s words take the place of yours: title, text, list and person are then as they are in Jira. Where a copy was made without its text, the text comes too. The title and the text from before stay in the history of each.",
     "What stays: the comments, the tags, the place under a roadmap item, and the number. Jira’s tags are added to yours, and only the tag “jira” goes. Each is called by its key then, and its number goes on finding it.",
     "9 comments from Jira are on them already, and do not come again.",
-    "3 of them were finished long ago, and end here: 2 as done and one as dropped.",
+    "3 of them were finished in Jira, and end here at once: 2 as done and one as dropped. Only their titles become Jira’s, and their texts stay as they are here.",
     "2 of them have ended here, but go on in Jira. They are open again then.",
     "5 roadmap items were made from epics. They stay as they are, and your team can end them. The epics themselves come as releases.",
     "2 more copies have no work item that can come. They stay as they are here, and do not follow Jira.",
@@ -31,12 +31,12 @@ test("what becomes of copies is said in the designer's words, and nothing is sai
     "Jira’s words take the place of yours: title, text, list and person are then as they are in Jira. If it was made without its text, the text comes too. The title and the text from before stay in its history.",
     "What stays: the comments, the tags, the place under a roadmap item, and the number. Jira’s tags are added to yours. It is called by its key then, and its number goes on finding it.",
     "One comment from Jira is on them already, and does not come again.",
-    "One of them was finished long ago, and ends here as done.",
+    "One of them was finished in Jira, and ends here at once, as done. Only its title becomes Jira’s, and its text stays as it is here.",
     "One of them has ended here, but goes on in Jira. It is open again then.",
     "One roadmap item was made from an epic. It stays as it is, and your team can end it.",
     "One more copy has no work item that can come. It stays as it is here, and does not follow Jira.",
   ]);
-  assert.deepEqual(said({ dropped: 3, tied: 3, first: "KEY-1 A" }).at(-1), "3 of them were finished long ago, and end here as dropped.");
+  assert.deepEqual(said({ dropped: 3, tied: 3, first: "KEY-1 A" }).at(-1), "3 of them were finished in Jira, and end here at once, as dropped. Only their titles become Jira’s, and their texts stay as they are here.");
 });
 
 test("those that are not clear, and those that are since, each read as one and as more", () => {

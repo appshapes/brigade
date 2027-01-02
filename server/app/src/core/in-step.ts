@@ -2,7 +2,7 @@
 // than there, and what stayed there. The server says what is so and since when; the sentences are made here.
 
 import type { ApartFrom, BoardFollowed, CameIn, Event, FilesCome, FollowedAnswer, ItemWhole, LeftThere, Person, StaysHere, Theirs } from "../shapes.ts";
-import { inTool, isTheTools, ofTheTool, signsInAs, startInTool } from "./elsewhere.ts";
+import { FOR_A_RELEASE, inTool, isTheTools, ofTheTool, signsInAs, startInTool } from "./elsewhere.ts";
 import { filesStay, staying } from "./files-come.ts";
 import { ago } from "./from-trello.ts";
 import { byNobody, count, differences, tellsOf, TRELLO, type Tells } from "./look.ts";
@@ -83,6 +83,7 @@ function cutSaid(name: string, { is, since }: NonNullable<BoardFollowed["cut"]>,
     case "moved_away": return { title: `${name} was moved to another workspace ${whenIt(since, now)}`, says: `${AS_IT_WAS} ${then("Move the board back on Trello and bring it back here. Or let go of it, and bring it anew from where it is now: its cards are recognised.")}`, back: true };
     case "moved_back": return { title: `${name} is in its workspace again`, says: `It was moved to another one on Trello, and waits to be brought back here${isYours ? "" : " by an owner of your team"}. ${AS_IT_WAS}`, back: true };
     case "closed": return { title: `${name} was closed on Trello ${whenIt(since, now)}`, says: `${AS_IT_WAS} It goes on by itself once somebody opens it there again.` };
+    case "way_lost": return { title: `${name} is not read any more`, says: `This server went back to an older version for a while, and lost how to read this space. ${AS_IT_WAS} ${then("Let go of the space, then bring it again from this page. Its work is recognised, and nothing comes twice. In the look you say once more where each list goes, and what is done and what is dropped in Jira.")}` };
     default: return { title: `${name} is not read any more`, says: AS_IT_WAS };
   }
 }
@@ -116,6 +117,7 @@ export function barSaid(board: BoardFollowed, at: number, isWhole = false): [wha
     case "moved_away": return [`${name} was moved to another workspace on Trello ${whenIt(cut.since, at)}.`, orLetGo];
     case "moved_back": return [`${name} is in its workspace on Trello again.`, orLetGo];
     case "closed": return [`${name} was closed on Trello ${whenIt(cut.since, at)}.`, "Nothing more comes from it until it is opened there again."];
+    case "way_lost": return [`${name} is not read from ${t.tool} any more.`, `Let go of the ${t.board} here, and bring it again.`];
     default: return [`${name} is not read from ${t.tool} any more.`, orLetGo];
   }
 }
@@ -256,18 +258,21 @@ export function numbersSaid(from: readonly number[], isWhole: boolean, t = TRELL
   return `Work made here is numbered from ${now} on, and ${t === TRELLO ? `a card keeps its number from Trello${isWhole ? "" : " where nothing here had it"}` : `what came from ${t.tool} keeps its key`}.`;
 }
 
-/** The words of a change that somebody made there, beside a name that says where that was. What the tool alone did comes first, and how the work item ended or was opened for it was here. */
-export function wordsThere(what: string, { tool }: Pick<Theirs, "tool">): string {
+/** The words of a change that somebody made there, beside a name that says where that was. What the tool alone did comes first, and how the work item ended or was opened for it was here. `by`: the name, where one is known. */
+export function wordsThere(what: string, theirs: Theirs, by: string | undefined): string {
+  const { tool } = theirs;
   const all = what.split("; ").map((words) => (words.endsWith(` ${inTool(tool)}`) ? words.slice(0, -` ${inTool(tool)}`.length) : words));
-  if (!isTheTools({ what, theirs: { tool } })) return all.join("; ");
-  const told = what.split("; ").map((words, nth) => ofTheTool(tool)[words] ?? (ENDS.test(words) ? `${words.replace("ended: ", "")} here` : all[nth]!));
-  return [...told.filter((_, nth) => !ENDS.test(all[nth]!)), ...told.filter((_, nth) => ENDS.test(all[nth]!))].join("; ");
+  if (!isTheTools({ what, theirs, ...(by && { by }) })) return all.join("; ");
+  // That it got a place by that is nothing more that happened.
+  const told = what.split("; ").map((words, nth) => ofTheTool(tool)[words] ?? (by ? undefined : FOR_A_RELEASE[words]) ?? (ENDS.test(words) ? `${words.replace("ended: ", "")} here` : all[nth]!));
+  return [...told.filter((_, nth) => !ENDS.test(all[nth]!) && !isPlace(all[nth]!)), ...told.filter((_, nth) => ENDS.test(all[nth]!))].join("; ");
 }
 const ENDS = /^(closed|reopened|ended: .*)$/;
+const isPlace = (words: string): boolean => words.startsWith("placed in ");
 
 /** The whole line of a change that the tool stands before, and no name; of any other nothing. */
-export const toolSaid = ({ what, theirs }: Pick<Event, "what" | "theirs">): string | undefined =>
-  theirs && isTheTools({ what, theirs }) ? `${startInTool(theirs.tool)}: ${wordsThere(what, theirs)}` : undefined;
+export const toolSaid = ({ what, by, theirs }: Pick<Event, "what" | "by" | "theirs">): string | undefined =>
+  theirs && isTheTools({ what, theirs, ...(by && { by }) }) ? `${startInTool(theirs.tool)}: ${wordsThere(what, theirs, by)}` : undefined;
 
 const ACTS: Record<string, string> = {
   created: "added it", retitled: "changed the title", "description changed": "changed the description", unassigned: "took the assignment off", "tags removed": "took the tags off",
@@ -275,7 +280,7 @@ const ACTS: Record<string, string> = {
 };
 /** What somebody did there, after their name: "commented", "moved it to Review and archived it". */
 export function cameSaid({ what, theirs }: Pick<CameIn, "what" | "theirs">): string {
-  const all = wordsThere(what, theirs).split("; ");
+  const all = wordsThere(what, theirs, "somebody").split("; ");
   // The card's end there and the work item's here are one thing that happened.
   const some = all.filter((one) => !(all.length > 1 && (one === "closed" || one.startsWith("ended: ")) && all.some((other) => other === "archived" || other === "deleted")));
   const words = some.map((one) => (one === "changed" ? `changed the ${tellsOf(theirs).card}` : ACTS[one]) ?? one.replace(/^created in /, "added it to ").replace(/^ended: .*/, "ended it").replace(/^moved to /, "moved it to ").replace(/^assigned to /, "assigned it to ").replace(/^tagged /, "tagged it ").replace(/^placed in .*/, "gave it another place").replace(/^(archived|deleted)$/, "$1 it").replace(/^followed no more$/, "let go of it"));
@@ -283,9 +288,11 @@ export function cameSaid({ what, theirs }: Pick<CameIn, "what" | "theirs">): str
   return listed([...new Set(words)].filter((one, _, all) => all.length === 1 || !/^(title|description) settled$/.test(one)));
 }
 
-/** The whole line of it, by whoever `name` is. What the tool alone did stands before no name, and work that comes back with what it is part of there was opened by nobody, and placed by nobody. */
+/** What is said of work that nobody is named for, where the change does not say why either. */
+const ALONE: Record<string, string> = { reopened: "It is on the lists again", "ended: done": "It ended here, as done", "ended: dropped": "It ended here, as dropped" };
+/** The whole line of it, by whoever `name` is. What the tool alone did stands before no name, and work that ends or comes back with what it is part of there was ended and opened by nobody, and placed by nobody. */
 export const cameLine = (one: Pick<CameIn, "what" | "theirs">, name: string | undefined): string =>
-  toolSaid(one) ?? (!name && /^(placed in [^;]*; )?reopened$/.test(one.what) ? "It is on the lists again" : `${name || "Somebody"} ${cameSaid(one)}`);
+  toolSaid({ what: one.what, theirs: one.theirs, ...(name && { by: name }) }) ?? ((!name && ALONE[one.what.split("; ").filter((words) => !isPlace(words)).join("; ")]) || `${name || "Somebody"} ${cameSaid(one)}`);
 
 const more = (n: number, one: string, many = `${one}s`): string => `${count(n)} more ${n === 1 ? one : many}`;
 /** What is said of one card, where its reason is one of a card's own. */

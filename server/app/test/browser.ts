@@ -176,6 +176,8 @@ export class Session {
   async open(path = "board", team: string = TEAMS.ours, page = this.page): Promise<Page> {
     await page.goto(`${this.server.address}/app/${team}/${path}`);
     await page.locator("#main").waitFor({ timeout: LOADS });
+    // What is open beside takes the focus a moment after it is drawn: what a test gives the focus before that loses it again.
+    if (/^(board|roadmap|timeline|home|search|projects\/\w+)\/\w/.test(path)) await until(() => page.evaluate(() => document.activeElement !== document.body), "the focus on what is open beside");
     return page;
   }
 }

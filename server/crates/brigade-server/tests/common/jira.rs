@@ -24,6 +24,17 @@ pub const ACCOUNT: &str = "account-brigade";
 /// How many things are on a page, whatever more was asked for.
 const ON_A_PAGE: usize = 4;
 
+/// The rights that the account can have in a space and that are asked for.
+const RIGHTS: [&str; 4] = [
+    "ADMINISTER_PROJECTS",
+    "EDIT_ISSUES",
+    "ADD_COMMENTS",
+    "TRANSITION_ISSUES",
+];
+
+/// What can be filled in on an issue as it is. The resolution is not among it: a step alone takes that.
+const TAKES: [&str; 5] = ["summary", "description", "duedate", "fixVersions", "assignee"];
+
 /// One made-up space.
 pub struct Space {
     about: Value,
@@ -36,6 +47,8 @@ pub struct Space {
     older: BTreeMap<String, Value>,
     /// The issues that somebody changed since the test began, each with when.
     changed: BTreeMap<String, Instant>,
+    /// The steps that are open from where an issue stands, by its id, each with what its form asks for.
+    steps: BTreeMap<String, Vec<Value>>,
     /// How often something was changed in it.
     times: u32,
     /// How many issues were moved away of which it does not say so yet.
@@ -74,8 +87,9 @@ pub struct There {
     pub is_refused: bool,
     /// Whether the account has the rights of an admin in every space.
     pub administers: bool,
-    /// Whether the account may change work in every space, and whether the id may write at all.
-    pub edits: bool,
+    /// The one right to change work that the account does not have, in every space.
+    pub lacks: Option<&'static str>,
+    /// Whether the id may write at all.
     pub writes: bool,
     /// How many of the next counts of a space are one too many.
     pub too_many: usize,
@@ -127,6 +141,7 @@ impl Space {
             comments,
             older,
             changed: BTreeMap::new(),
+            steps: BTreeMap::new(),
             times: 0,
             moved: 0,
             is_shut: false,
@@ -195,6 +210,12 @@ fn of_query<'a>(asked: &'a Asked, name: &str) -> Option<&'a str> {
     let (_, query) = asked.target().split_once('?')?;
     let mut members = query.split('&').filter_map(|member| member.split_once('='));
     members.find(|(is, _)| *is == name).map(|(_, value)| value)
+}
+
+/// Whether a space is of a kind that was asked for.
+fn is_of_kind(asked: &Asked, about: &Value) -> bool {
+    let mut kinds = of_query(asked, "typeKey").unwrap().split(',');
+    kinds.any(|kind| about["projectTypeKey"] == kind)
 }
 
 /// A page of a list that is asked for with `startAt`.
@@ -331,7 +352,8 @@ impl There {
                     Some(key) => space.about["key"] == key,
                     None => space.about["id"] == id.unwrap(),
                 };
-                let found = self.spaces.iter().filter(|space| !space.is_shut).find(is);
+                let mut open = self.spaces.iter().filter(|space| !space.is_shut);
+                let found = open.find(|space| is(space) && is_of_kind(asked, &space.about));
                 let found = found.map(|space| {
                     let mut about = space.about.clone();
                     about.as_object_mut().unwrap().remove("insight");
@@ -341,9 +363,15 @@ impl There {
             }
             ("GET", ["mypermissions"]) => {
                 assert!(self.space(of_query(asked, "projectId").unwrap()).is_some());
-                let has = |has: bool| json!({"havePermission": has});
-                let rights =
-                    json!({"ADMINISTER_PROJECTS": has(self.administers), "EDIT_ISSUES": has(self.edits)});
+                let mut rights = json!({});
+                for right in of_query(asked, "permissions").unwrap().split(',') {
+                    if !RIGHTS.contains(&right) {
+                        let says = json!({"errorMessages": [format!("Unrecognized permission: {right}")]});
+                        return Said::json(400, &says);
+                    }
+                    let has = self.lacks != Some(right) && (right != RIGHTS[0] || self.administers);
+                    rights[right] = json!({"havePermission": has});
+                }
                 Said::json(200, &json!({"permissions": rights}))
             }
             ("GET", ["project", "search"]) => {
@@ -358,6 +386,7 @@ impl There {
                 );
                 let mut found: Vec<Value> = { ids.iter() }
                     .filter_map(|id| Some(self.space(id)?.about.clone()))
+                    .filter(|about| is_of_kind(asked, about))
                     .collect();
                 if self.too_many > 0 {
                     self.too_many -= 1;
@@ -391,6 +420,7 @@ impl There {
                 Said::json(503, &json!({}))
             }
             ("POST", ["issue", "bulkfetch"]) => self.whole(&asked.json()),
+            ("GET", ["issue", id]) => self.by_itself(id, asked),
             ("GET", ["issue", id, "comment"]) => {
                 assert_eq!(of_query(asked, "orderBy"), Some("created"));
                 let notes = |space: &Space| match is_older {
@@ -462,15 +492,52 @@ impl There {
         let (left_out, some): (Vec<&Value>, Vec<&Value>) = all
             .filter(|issue| ids.contains(&issue["id"]))
             .partition(|issue| self.left_out.iter().any(|key| issue["key"] == **key));
-        let some: Vec<Value> = { some.iter() }
-            .map(|issue| only(issue, &asked["fields"]))
-            .collect();
+        let with_steps = asked["expand"] == json!(["transitions"]);
+        let one = |issue: &&Value| {
+            let mut one = only(issue, &asked["fields"]);
+            if with_steps {
+                let mut steps = self.steps(issue);
+                // Jira says it of none here, whatever it is asked.
+                steps.iter_mut().for_each(|step| {
+                    step.as_object_mut().unwrap().remove("fields");
+                });
+                one["transitions"] = json!(steps);
+            }
+            one
+        };
+        let some: Vec<Value> = some.iter().map(one).collect();
         self.left_out
             .retain(|key| !left_out.iter().any(|issue| issue["key"] == **key));
         Said::json(
             200,
             &json!({"expand": "schema,names", "issues": some, "issueErrors": []}),
         )
+    }
+
+    fn steps(&self, issue: &Value) -> Vec<Value> {
+        let id = issue["id"].as_str().unwrap();
+        let its = self.spaces.iter().find_map(|space| space.steps.get(id));
+        its.cloned().unwrap_or_default()
+    }
+
+    /// An issue that is asked for by itself, with the forms of its steps.
+    fn by_itself(&self, id: &str, asked: &Asked) -> Said {
+        assert_eq!(of_query(asked, "expand"), Some("transitions.fields,editmeta"));
+        let fields: Vec<&str> = of_query(asked, "fields").unwrap().split(',').collect();
+        let open = self.spaces.iter().filter(|space| !space.is_shut);
+        let Some(issue) = open
+            .flat_map(|space| &space.issues)
+            .find(|issue| issue["id"] == id)
+        else {
+            let says =
+                json!({"errorMessages": ["Issue does not exist or you do not have permission to see it."]});
+            return Said::json(404, &says);
+        };
+        let mut one = only(issue, &json!(fields));
+        one["transitions"] = json!(self.steps(issue));
+        let takes = TAKES.map(|name| (name.to_owned(), json!({"required": false})));
+        one["editmeta"] = json!({"fields": BTreeMap::from(takes)});
+        Said::json(200, &one)
     }
 }
 
@@ -569,6 +636,25 @@ impl Jira {
         });
     }
 
+    /// From where an issue stands these steps are open, each by its id with the id of the status that it leads to and with what its form asks for.
+    pub fn opens(&self, nth: usize, key: &str, steps: &[(&str, &str, Value)]) {
+        self.with(|there| {
+            let space = &mut there.spaces[nth];
+            let types = space.statuses.as_array().unwrap().iter();
+            let all: Vec<&Value> = types
+                .flat_map(|one| one["statuses"].as_array().unwrap())
+                .collect();
+            let step = |(id, to, form): &(&str, &str, Value)| {
+                let to = all.iter().find(|status| status["id"] == *to).unwrap();
+                let has_form = form.as_object().is_some_and(|form| !form.is_empty());
+                json!({"id": id, "name": "A step", "to": to, "hasScreen": has_form, "fields": form})
+            };
+            let steps = steps.iter().map(step).collect();
+            let id = space.issue(key)["id"].as_str().unwrap().to_owned();
+            space.steps.insert(id, steps);
+        });
+    }
+
     /// So many days go by since an issue was finished. Nothing there says that they did.
     pub fn is_finished_since(&self, nth: usize, key: &str, days: i64) {
         self.with(|there| {
@@ -656,6 +742,11 @@ impl Jira {
     /// The account cannot open the nth space any more, or can again.
     pub fn shuts(&self, nth: usize, is_shut: bool) {
         self.with(|there| there.spaces[nth].is_shut = is_shut);
+    }
+
+    /// Of which kind the nth space is, in Jira's word.
+    pub fn is_a(&self, nth: usize, kind: &str) {
+        self.with(|there| there.spaces[nth].about["projectTypeKey"] = json!(kind));
     }
 
     /// The id of the nth space.

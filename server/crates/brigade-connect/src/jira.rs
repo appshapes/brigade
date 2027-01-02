@@ -9,7 +9,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use brigade_board::elsewhere::STANDS_DONE;
+use brigade_board::elsewhere::{STANDS_DONE, WHY_DAYS, WHY_EPIC, WHY_VERSION};
 use brigade_board::text::{line, same_without_case};
 use brigade_board::time::Instant;
 use serde::Deserialize;
@@ -20,7 +20,7 @@ use crate::releases::{OfOneKind, ReleasesHere};
 use crate::source::{
     Aside, Behind, Commenters, End, Given, Gone, GoneFiles, How, Is, Label, Line, Means, NotHere, Other,
     Piece, ReleasesAre, Row, SourceBoard, SourceCard, SourceList, SourceNote, SourcePerson, SourceRelease,
-    SourceTag, Stands, StaysThere, Takes, Tool, Uses, Was, Ways, Writers,
+    SourceTag, Stands, StaysThere, Takes, To, Tool, Uses, Wants, Was, Way, Ways, When, Writers,
 };
 use crate::trello::or_none;
 
@@ -87,6 +87,8 @@ pub struct Answered<'a> {
     pub issues: &'a [&'a str],
     /// The comments of an issue, by its id, that did not come with it: the newest 20 do.
     pub comments: &'a [(&'a str, &'a str)],
+    /// What [`asks::form`] says of an issue, each by itself.
+    pub forms: &'a [&'a str],
     /// The comments of an issue with a file and a comment that only some may read, by its id, as [`asks::named_in`] has them.
     pub named: &'a [(&'a str, &'a str)],
     /// What time it is there, where Jira said it.
@@ -137,6 +139,7 @@ pub enum Part {
     Rows(usize),
     Issues(usize),
     Comments(usize),
+    Forms(usize),
     Named(usize),
 }
 
@@ -155,6 +158,9 @@ pub struct Settled {
     pub out: Option<ReleasesAre>,
     /// The ids of the statuses that end work which is not going to be done. None: as their names say.
     pub dropped: Option<BTreeSet<String>>,
+    /// The id of the one status that work goes to there when it ends here as done, and of the one when it ends as dropped. None: to none.
+    pub to_done: Option<String>,
+    pub to_dropped: Option<String>,
     /// Instead of what comes with the space, what was finished by then: all of it in part, and these whole, by their ids.
     pub past: Option<BTreeSet<String>>,
     /// The keys at the front of what is here ([`crate::copies::keys_here`]).
@@ -208,8 +214,20 @@ members!(IssuePage { issues: Vec<Issue> });
 members!(Issue {
     id: String,
     key: String,
-    fields: Fields
+    fields: Fields,
+    steps = "transitions": Option<Vec<Step>>,
 });
+// A step that is open from where an issue stands.
+members!(Step { id: String, to: Status, has_form = "hasScreen": Option<bool>, form = "fields": Option<BTreeMap<String, Field>> });
+members!(Field { name: String, required: Option<bool> });
+// The same issue by itself: its steps with their forms, and its members under Jira's own names.
+members!(Form {
+    id: String,
+    has = "fields": BTreeMap<String, Box<RawValue>>,
+    steps = "transitions": Option<Vec<Step>>,
+    takes = "editmeta": Editable,
+});
+members!(Editable { fields: BTreeMap<String, serde::de::IgnoredAny> });
 members!(Fields {
     title = "summary": String,
     text = "description": Option<Box<RawValue>>,
@@ -344,35 +362,50 @@ impl Judge<'_> {
     /// One that was out before the space came is not waited for, nor is one that was taken back. One of which Jira does not say since when it
     /// is finished is rather shown than lost.
     fn stands(&self, issue: &Issue, epic: Option<&Issue>) -> Stands {
+        self.weighs(issue, epic).0
+    }
+
+    /// The same, and why: of an issue that is finished there, what keeps it on the lists or took it off them. Empty where that is nothing
+    /// but the issue itself.
+    fn weighs(&self, issue: &Issue, epic: Option<&Issue>) -> (Stands, &'static str) {
         let fields = &issue.fields;
         if !fields.status.is_done() {
-            return Stands::Open;
+            return (Stands::Open, "");
         }
         if fields.status.is_dropped(self.ends) {
-            return Stands::Dropped;
+            return (Stands::Dropped, "");
         }
         let its = self.here.of.get(&issue.id);
         let is_in = |id: &String| its.is_some_and(|its| its.contains(id));
         // By the list of versions: an issue says later that one is out. One that is gone from it counts for nothing.
         let named = { fields.versions.iter() }.filter_map(|one| self.versions.get(one.id.as_str()));
-        let (waits, is_out) = match self.out {
+        let (waits, is_out, is_ahead, why) = match self.out {
             ReleasesAre::Versions => (
                 named
                     .clone()
                     .any(|one| one.is_ahead() && !self.here.out_once.contains(&one.id)),
                 named.clone().any(|one| one.released && is_in(&one.id)),
+                named.clone().any(|one| !one.released),
+                WHY_VERSION,
             ),
             ReleasesAre::Epics => {
                 let is_out =
                     |epic: &Issue| epic.fields.status.is_done() && !epic.fields.status.is_dropped(self.ends);
-                (false, epic.is_some_and(|epic| is_out(epic) && is_in(&epic.id)))
+                (
+                    false,
+                    epic.is_some_and(|epic| is_out(epic) && is_in(&epic.id)),
+                    epic.is_some_and(|epic| !is_out(epic)),
+                    WHY_EPIC,
+                )
             }
         };
         let is_long_ago =
             || instant(&fields.since).is_some_and(|since| since.seconds + DAYS * 86_400 <= self.at.seconds);
-        match !waits && (is_out || is_long_ago()) {
-            true => Stands::Done,
-            false => Stands::Open,
+        match () {
+            () if !waits && is_out => (Stands::Done, why),
+            () if !waits && is_long_ago() => (Stands::Done, WHY_DAYS),
+            () if is_ahead => (Stands::Open, why),
+            () => (Stands::Open, ""),
         }
     }
 
@@ -815,6 +848,11 @@ impl Kept {
         })
     }
 
+    /// Has these be read again, whether somebody changed them or not.
+    pub fn reads_again(&mut self, issues: &BTreeSet<String>) {
+        self.read.retain(|id, _| !issues.contains(id));
+    }
+
     /// Which issues are to be read, by the rows of all.
     #[must_use]
     pub fn wanted(&self, settled: &Settled, at: Instant) -> Wanted {
@@ -846,6 +884,7 @@ impl Issue {
         Self {
             id: self.id.clone(),
             key: self.key.clone(),
+            steps: None,
             fields: Fields {
                 status: has.status.clone(),
                 since: has.since.clone(),
@@ -942,6 +981,11 @@ impl Kept {
             let notes = page::<Notes>(text, Part::Comments(nth))?.comments;
             more.entry(issue).or_default().extend(notes);
         }
+        let mut forms = BTreeMap::new();
+        for (nth, text) in answered.forms.iter().enumerate() {
+            let form: Form = page(text, Part::Forms(nth))?;
+            forms.insert(form.id.clone(), form);
+        }
         let mut named: BTreeMap<&str, Vec<files::Named>> = BTreeMap::new();
         for (nth, (issue, text)) in answered.named.iter().enumerate() {
             let notes = page::<files::Names>(text, Part::Named(nth))?.comments;
@@ -955,6 +999,7 @@ impl Kept {
             whole,
             own,
             more,
+            forms,
             named,
         };
         let hidden = self.space.insight.total.saturating_sub(self.issues.len());
@@ -996,6 +1041,7 @@ struct Said<'a> {
     whole: BTreeMap<String, Issue>,
     own: BTreeMap<String, Own>,
     more: BTreeMap<&'a str, Vec<Note>>,
+    forms: BTreeMap<String, Form>,
     named: BTreeMap<&'a str, Vec<files::Named>>,
 }
 
@@ -1015,6 +1061,7 @@ impl Kept {
             whole,
             own,
             more,
+            forms,
             named,
         } = said;
         let (account, settled, at) = (*account, *settled, *at);
@@ -1273,7 +1320,7 @@ impl Kept {
                     colour: String::new(),
                 });
                 let is_another = |word: &String| !same_without_case(word, &fields.status.name);
-                let stands = judge.stands(issue, epic);
+                let (stands, because) = judge.weighs(issue, epic);
                 let hang = hangs.get(issue.id.as_str());
                 SourceCard {
                     id: issue.id.clone(),
@@ -1292,6 +1339,7 @@ impl Kept {
                         .cloned()
                         .unwrap_or_default(),
                     stands_since: instant(&fields.since),
+                    because,
                     list,
                     // The rank alone says it.
                     order: 0,
@@ -1331,7 +1379,9 @@ impl Kept {
                     has_lost: !text.is_whole,
                     has_pictures: text.has_pictures || { said.get(issue.id.as_str()).into_iter().flatten() }
                         .any(|note| markdown(note.body.as_deref()).has_pictures),
-                    ways: Ways::Unknown,
+                    ways: ways(issue, forms.get(&issue.id), |to| {
+                        leads_to(to, &self.types, &lists, settled)
+                    }),
                 }
             })
             .collect();
@@ -1387,6 +1437,69 @@ impl Kept {
         let again = again.map(|(issue, _)| (*issue).to_owned()).collect();
         (board, missing, again)
     }
+}
+
+/// Where a step to a status leads here. One that ends work counts only where it was chosen for that, and by its name, because each type can
+/// have a status of its own under one name.
+fn leads_to(to: &Status, types: &[Type], lists: &Lists, settled: &Settled) -> Option<To> {
+    if !to.is_done() {
+        return lists.goes.get(&to.id).cloned().map(To::List);
+    }
+    let is_it = |chosen: &Option<String>| {
+        let mut all = types.iter().flat_map(|one| &one.statuses);
+        all.any(|one| Some(&one.id) == chosen.as_ref() && same_without_case(&one.name, &to.name))
+    };
+    if is_it(&settled.to_done) {
+        return Some(To::Done);
+    }
+    is_it(&settled.to_dropped).then_some(To::Dropped)
+}
+
+/// Where an issue can go from where it stands. Nothing is known of that while Jira did not say what each step asks for, or when the issue went
+/// on since, or only some may read it since.
+fn ways(issue: &Issue, form: Option<&Form>, leads_to: impl Fn(&Status) -> Option<To>) -> Ways {
+    let steps = match form {
+        None => issue.steps.as_ref(),
+        Some(form) => form.steps.as_ref().filter(|_| {
+            let says = |field: &str| form.has.get(field).map(|has| has.get());
+            let stands = says("status").and_then(|status| serde_json::from_str::<Status>(status).ok());
+            matches!(says("security"), None | Some("null"))
+                && stands.is_some_and(|status| status.id == issue.fields.status.id)
+        }),
+    };
+    let is_told = |step: &Step| match &step.form {
+        Some(form) => form.values().all(|field| field.required.is_some()),
+        None => step.has_form == Some(false),
+    };
+    let Some(steps) = steps.filter(|steps| steps.iter().all(is_told)) else {
+        return Ways::Unknown;
+    };
+    let wants = |step: &Step| {
+        let Some(form) = form else { return Vec::new() };
+        // Jira takes a step without what its form needs when a program asks for it, and a person could not have taken it so.
+        let is_missing = |field: &str| {
+            let has = form.has.get(field).map(|has| has.get());
+            matches!(has, None | Some("null" | "[]" | "{}" | "\"\""))
+        };
+        { step.form.iter().flatten() }
+            .filter(|(field, of)| of.required == Some(true) && is_missing(field))
+            .map(|(field, of)| Wants {
+                field: of.name.clone(),
+                when: match form.takes.fields.contains_key(field) {
+                    true => When::Before,
+                    false => When::OnlyDuring,
+                },
+            })
+            .collect()
+    };
+    let way = |step: &Step| {
+        Some(Way {
+            id: step.id.clone(),
+            to: leads_to(&step.to)?,
+            wants: wants(step),
+        })
+    };
+    Ways::These(steps.iter().filter_map(way).collect())
 }
 
 fn markdown(text: Option<&RawValue>) -> text::Text {

@@ -39,6 +39,7 @@ use crate::engine::AtWork;
 use crate::gateway::config::Secret;
 use crate::note::now;
 use crate::readings::Readings;
+use crate::trello::looks::Bar;
 use crate::trello::{Looked, Reading, Together, Trouble, new_word};
 
 /// How long a code is good for, and how long a space is a team's to look at once its code was found.
@@ -291,13 +292,23 @@ impl Jira {
         let Some(space) = self.calls.of_typed(&asks::named(named), with_code).await? else {
             return Ok(None);
         };
-        let rights = asks::rights(space.id);
-        let (administers, edits) = self.calls.read(&rights, way::rights).await?.1;
+        let (administers, bar) = self.rights(space.id).await?;
         Ok(Some(Found {
             space,
             administers,
-            only_reads: !(edits && self.calls.writes().await?),
+            only_reads: bar.is_some(),
         }))
+    }
+
+    /// Whether the account has the rights of an admin in a space, and what keeps the server from changing anything there. Its id comes first:
+    /// Jira says what the account may do whatever the id may, and the other way round.
+    async fn rights(&self, space: Id) -> Result<(bool, Option<Bar>), Trouble> {
+        let (administers, changes) = self.calls.read(&asks::rights(space), way::rights).await?.1;
+        let bar = match self.calls.writes().await? {
+            false => Some(Bar::Key),
+            true => (!changes).then_some(Bar::Board),
+        };
+        Ok((administers, bar))
     }
 
     /// What somebody typed as the key of a space.
