@@ -18,12 +18,13 @@ use brigade_board::act::{Act, Key, MAX_FILES, Made, Reason, Refusal};
 use brigade_board::board::TextOf;
 use brigade_board::change::{MAX_LABEL, clean_label};
 use brigade_board::decisions::place;
-use brigade_board::elsewhere::{LET_GO, PersonElsewhere};
+use brigade_board::elsewhere::{LET_GO, PersonElsewhere, STANDS_DONE};
 use brigade_board::files::MAX_FILES_IN_CHANGE;
 use brigade_board::item::Item;
 use brigade_board::marks::{Questions, Still, start_of};
 use brigade_board::people::Gateway;
 use brigade_board::releases::Dropped;
+use brigade_board::stands::DONE;
 use brigade_board::time::Instant as Moment;
 use brigade_board::view::{LIMITS, PROJECT_LIMITS, ProjectRow};
 use brigade_board::write::Refused;
@@ -33,7 +34,7 @@ use brigade_connect::arrive::{BoardComes, Here, Left, ListGoes, Numbered, Person
 use brigade_connect::attached::{Hang, hang, has_some_to_go};
 use brigade_connect::back::Stayed;
 use brigade_connect::copies::{self, Copies, Waiting};
-use brigade_connect::follow::{Apart, CameIn, came_in, differs};
+use brigade_connect::follow::{Apart, CameIn, Differs, came_in, differs};
 use brigade_connect::jira::JIRA;
 use brigade_connect::jira::differs::differs as differs_of;
 use brigade_connect::made::{QUIET_AT_MOST, Silent, silent};
@@ -878,6 +879,8 @@ impl Fold {
             let gives = connected.and_then(|connected| connected.boards.get(board)?.gives.as_ref());
             gives.map(|gives| instant(gives.since))
         };
+        let finished = self.board.finished_list().filter(|_| tool.ended == STANDS_DONE);
+        let finished = finished.map(|list| list.key.as_str());
         for item in self.board.items() {
             let Some(from) = item.elsewhere.as_ref() else {
                 continue;
@@ -913,7 +916,13 @@ impl Fold {
                 if from.number != item.number {
                     *renumbered.entry(from.board_id.as_str()).or_default() += 1;
                 }
-                if let Some(apart) = differs(item) {
+                let Some(mut apart) = differs(item) else {
+                    continue;
+                };
+                // Where finished work stays on the lists for a while, what is done here and finished there is the same in both.
+                let is_finished = item.state == DONE && finished == Some(item.said.list.as_str());
+                apart.what.retain(|what| *what != Differs::Ended || !is_finished);
+                if !apart.what.is_empty() {
                     others.entry(from.board_id.as_str()).or_default().push(apart);
                 }
             }

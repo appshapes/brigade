@@ -969,7 +969,7 @@ impl Follower {
             let (Some(look), Some(work)) = (look, may_go(with, work).await?) else {
                 return Ok(None);
             };
-            let ways = self.ways(with, &work, &look).await?;
+            let ways = self.ways(with, &work, &look).await?.of(&some);
             // A tool gives no way either where the account may move nothing. That is the board's, and no card's.
             let has_no_way = ways.stays.iter().any(|one| one.why == Stays::NoWay);
             if has_no_way {
@@ -1132,8 +1132,9 @@ impl Follower {
             if !goes.tags.is_empty() {
                 went.tags.entry(goes.card.clone()).or_default().extend(&goes.tags);
             }
-            if let (Some(list), Some(_)) = (&goes.set.list, &goes.set.way) {
-                went.steps.insert(goes.card.clone(), list.clone());
+            if goes.set.way.is_some() {
+                let list = goes.set.list.clone().unwrap_or_default();
+                went.steps.insert(goes.card.clone(), list);
             }
             if let Some(off) = &goes.off {
                 went.off.insert(goes.card.clone(), off.clone());

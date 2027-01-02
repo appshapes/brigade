@@ -66,7 +66,8 @@ pub struct Went {
     /// By the card, the tags that ours put on it or took off it there, until it was read with them.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub tags: BTreeMap<String, BTreeSet<u64>>,
-    /// By the card, the open list that a way of ours leads to, until the card was read. A tool where cards go by ways does not say who moved one.
+    /// By the card, the open list that a way of ours leads to, or nothing where it leads to an end, until the card was read. A tool where
+    /// cards go by ways does not say who moved one.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub steps: BTreeMap<String, String>,
     /// By the card, whom ours takes off it, until all of that has gone: once some of it did, the card says otherwise who had it.
@@ -329,6 +330,21 @@ pub struct Way {
     pub untold: BTreeSet<String>,
     /// All that was to go when this was said, by the cards: what is written later is not judged by it.
     pub judged: BTreeMap<String, Marks>,
+}
+
+impl Way {
+    /// Leaves only what is of these cards. A tool can give more than it was asked for, and does not say of those where they can go: what
+    /// stays of them, and why, is as it was said last.
+    #[must_use]
+    pub fn of(mut self, cards: &BTreeSet<String>) -> Self {
+        let judged = self.judged.iter().filter(|(card, _)| cards.contains(*card));
+        let numbers: BTreeSet<i64> = judged.map(|(_, marks)| marks.number).collect();
+        self.goes.retain(|goes| cards.contains(&goes.card));
+        self.stays.retain(|one| numbers.contains(&one.number));
+        self.read.retain(|number| numbers.contains(number));
+        self.untold.retain(|card| cards.contains(card));
+        self
+    }
 }
 
 /// What of one card's work is to go: what tells it from another, and none of its words.
@@ -599,23 +615,32 @@ impl Went {
         self.along.contains_key(card) || self.making.values().any(is_made)
     }
 
-    /// Has the tool say of the cards that were read and stand where a way of ours led that it was ours. Then what somebody did here meanwhile
-    /// stands, and goes next. A way to an end is not among them: what ended there goes into the list for finished work here, whoever did it.
+    /// Has the tool say of the cards that were read and stand where a way of ours led that it was ours: to another list, to an end, or back
+    /// from one. Then it is nobody's news, and what somebody did here meanwhile stands, and goes next.
     pub fn says_whose(&mut self, board: &mut SourceBoard, at: Instant) {
         for card in &board.cards {
-            if self.steps.remove(&card.id).is_none_or(|list| list != card.list) {
+            let has_ended = card.says_done || !card.stands.is_open();
+            let is_there = |list: String| {
+                if list.is_empty() {
+                    has_ended
+                } else {
+                    list == card.list
+                }
+            };
+            if !self.steps.remove(&card.id).is_some_and(is_there) {
                 continue;
             }
-            board.deeds.push(Deed {
+            let all = [Does::Moves, if has_ended { Does::Archives } else { Does::Opens }];
+            board.deeds.extend(all.map(|does| Deed {
                 card: card.id.clone(),
-                does: Does::Moves,
+                does,
                 list: card.list.clone(),
                 by: SourcePerson::default(),
                 is_own: true,
                 at,
                 was: None,
                 off: None,
-            });
+            }));
         }
     }
 

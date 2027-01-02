@@ -1322,7 +1322,9 @@ impl<'a> Look<'a> {
         }
         let mut moved = self.board.deeds.iter().rev();
         let moved = moved.find(|deed| deed.card == id && deed.does == Does::Moves && deed.list == raw.list);
-        let is_later = moved.is_some_and(|moved| moved.is_own) || self.is_later_here(item.ours.list, moved);
+        // What is finished there goes into the list for finished work here, whoever did it.
+        let is_ours = moved.is_some_and(|moved| moved.is_own) && !raw.says_done;
+        let is_later = is_ours || self.is_later_here(item.ours.list, moved);
         (to, if is_later { Goes::IsLaterHere } else { Goes::Moves })
     }
 
@@ -1515,7 +1517,7 @@ impl<'a> Look<'a> {
         let (to, goes) = self.list_then(card);
         let is_moved = goes == Goes::Moves && !(said.list == to && item.list == to);
         let is_elsewhere = had.is_none_or(|had| had.of(Part::Order) != now.of(Part::Order));
-        if is_own(Does::Moves) && is_elsewhere && was.board_id == from.board_id {
+        if is_own(Does::Moves) && is_elsewhere && !is_moved && was.board_id == from.board_id {
             // It is where it stands here, unless it was moved here again since.
             let set = Fields {
                 place: { item.place.clone() }.filter(|_| item.list == to && item.place != said.place),

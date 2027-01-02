@@ -403,6 +403,88 @@ async fn what_was_too_much_goes_a_little_later() {
     assert_eq!((space.told().len(), count()), (3, had));
 }
 
+/// What was done here and went there comes back as ours: nothing says that somebody in Jira did it, and the page has none of it under what is
+/// another here than there.
+#[tokio::test]
+async fn what_comes_back_from_there_is_ours() {
+    let space = Space::writes("echo").await;
+    let news = async || {
+        let stands = space.stands().await;
+        let item = space.item(4).await;
+        let all = item["history"].as_array().unwrap().iter();
+        let theirs = all.filter(|one| one["theirs"].is_object() && one["theirs"]["old"] != true);
+        let mut apart = stands["apart"][0]["what"].as_array().cloned().unwrap_or_default();
+        // What is dropped here leaves its release here, and Jira has it in that one still.
+        apart.retain(|what| what != "no_release");
+        (apart, theirs.cloned().collect::<Vec<_>>())
+    };
+    let steps = [
+        (
+            json!({"do": "move", "list": "in-review"}),
+            ("21", "10103"),
+            "In review",
+        ),
+        (json!({"do": "state", "is": "done"}), ("31", "10104"), "Shipped"),
+        (
+            json!({"do": "move", "list": "in-review"}),
+            ("41", "10103"),
+            "In review",
+        ),
+        (
+            json!({"do": "state", "is": "dropped"}),
+            ("51", "10105"),
+            "Not going to happen",
+        ),
+        (
+            json!({"do": "move", "list": "in-review"}),
+            ("41", "10103"),
+            "In review",
+        ),
+    ];
+    let nothing = (Vec::new(), Vec::new());
+    for (act, (step, to), there) in steps {
+        if act["do"] == "move" {
+            space.does(4, json!({"do": "state", "is": "open"})).await;
+        }
+        space.at.opens(0, "QUAY-4", &[(step, to, NO_FORM)]);
+        space.does(4, act.clone()).await;
+        space.looks().await;
+        assert_eq!(space.status("QUAY-4"), there, "{act}");
+        for minutes in [0, 1, 61] {
+            space.after(minutes).await;
+            assert_eq!(news().await, nothing, "{act} {minutes}");
+        }
+    }
+}
+
+/// Why work that was opened again stays as it is there is said for as long as it is so, also while something else goes.
+#[tokio::test]
+async fn a_reason_stays_while_something_else_goes() {
+    let space = Space::writes("reason").await;
+    space.at.opens(0, "QUAY-4", &[("31", "10104", NO_FORM)]);
+    space.does(4, json!({"do": "state", "is": "done"})).await;
+    space.looks().await;
+    space.at.opens(0, "QUAY-4", &[]);
+    space.does(4, json!({"do": "state", "is": "open"})).await;
+    space.looks().await;
+    space.moves(4, "In review").await;
+    space.looks().await;
+    let stays =
+        json!([{"number": 4, "why": "no_way", "field": "list", "from": "Shipped", "to": "In review"}]);
+    assert_eq!(space.stays().await, stays);
+    space.does(5, json!({"do": "comment", "text": "It holds."})).await;
+    for minutes in [0, 1, 61] {
+        space.after(minutes).await;
+        assert_eq!(space.stays().await, stays, "{minutes}");
+    }
+    space.at.opens(0, "QUAY-4", &[("41", "10103", NO_FORM)]);
+    space.after(61).await;
+    assert_eq!(
+        (space.status("QUAY-4").as_str(), space.stays().await),
+        ("In review", Value::Null)
+    );
+}
+
 /// Work that ended both here and there can still be commented on, and it is opened again there by a move here.
 #[tokio::test]
 async fn finished_work_is_written_to_still() {
