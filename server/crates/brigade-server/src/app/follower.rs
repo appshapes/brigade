@@ -1311,16 +1311,17 @@ impl Follower {
         if !look.is_whole {
             look.has_labels(self.at(with, work, |its| its.labels.clone()));
         }
-        if !kept.went.steps.is_empty()
-            && let Some(board) = Arc::make_mut(&mut look.source).boards.first_mut()
-        {
-            kept.went.says_whose(board);
-        }
         self.meets(with, work, &look.source).await?;
 
         let (mut place, mut cards, mut told, mut unsure) = (Some(place), 0, None, 0);
         let (mut left_alone, mut copied) = (Vec::new(), Those::default());
         for round in 1..=ROUNDS {
+            // In each of them, because one that is on no list any more comes only once it was asked for by itself.
+            if !kept.went.steps.is_empty()
+                && let Some(board) = Arc::make_mut(&mut look.source).boards.first_mut()
+            {
+                kept.went.says_whose(board);
+            }
             let came = write(self, with, work, (&look, begun), &kept, place.take().flatten()).await?;
             let Came {
                 changes,

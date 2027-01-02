@@ -799,6 +799,25 @@ async fn what_comes_back_from_there_is_ours() {
             assert_eq!(news().await, nothing, "{act} {minutes}");
         }
     }
+
+    // Two are dropped, and Jira has too much of it after the first. What was dropped there is on no list any more, so the next look has to
+    // ask for it by itself.
+    for (key, number) in [("QUAY-4", 4), ("QUAY-5", 5)] {
+        space.at.opens(0, key, &[("51", "10105", NO_FORM)]);
+        space.does(number, json!({"do": "state", "is": "dropped"})).await;
+    }
+    let busy = || Said::json(429, &json!({})).with("Retry-After", "0");
+    let is_too_much = async {
+        space
+            .at
+            .with(|there| there.refuses = vec![busy(), busy(), busy()])
+    };
+    space.looks_while("1004104 51", is_too_much).await;
+    assert_eq!(space.status("QUAY-4"), "Not going to happen");
+    for minutes in [0, 1, 61] {
+        space.after(minutes).await;
+        assert_eq!(news().await, nothing, "{minutes}");
+    }
 }
 
 /// What somebody here or there does while an end is on its way: a move here stands and goes next, and another end there is Jira's.
