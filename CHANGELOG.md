@@ -16,12 +16,14 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 
 - **Team Member:** nothing; the plugin did not change, so no update is needed.
 - **Team Admin:** nothing.
-- **Project Owner:** nothing.
+- **Project Owner:** nothing, unless you went back from 0.79.0 to 0.78.0 and have a team that lets changes go to Jira: then update to this release, and not to 0.79.0 again. After it the page **Jira** tells each owner of such a team to choose again to which status ended work goes. In 0.79.0 that choice can send ended work to a wrong one
+  ([Update it](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#update-it)).
 
 ### Server and app
 
 #### Fixed
 
+- **Work that ends here says so when its status in Jira has to be chosen again** (work item 959). When the status that an owner chose for done or for dropped work is deleted in Jira, or ends no work there any more, what ends here stays as it is there. The work item named a step to a status with no name then, and the page **Jira** said "stays as it is there", as if that had been chosen. Now both say that a status has to be chosen again, and what waited goes there once it is. An owner can choose the two one after the other: when both were gone, neither could be chosen. After a server went back to 0.78.0 and was updated again, the page named statuses that nobody had chosen, and now it does not.
 - **The keyboard's focus stays near where it was when its line goes** (work item 937). When you answer a question on Home, or somebody else does, the focus goes to the same line, or else to the next one, and it is seen where it is. A second press of Enter right after that opens nothing there. "Something new for you" takes you to the first line that came. On Home and on a project's page, when you close a work item whose line is gone meanwhile, the focus goes to the line that stood beside it. A screen reader says who answered a question that had your focus, or that it is gone.
 - **A second tab shows no unsent text any more after you sign out in the first and close it at once** (work item 968). 0.79.0 has this fault: when the first tab was closed in the moment the server had answered, the second said that you are signed out and still showed what you had written and not sent, until it was closed or loaded anew. At times the text stayed in the browser's storage as well, and was there again at your next sign-in. Now it goes in every tab and from the storage, wherever the first tab was stopped.
 

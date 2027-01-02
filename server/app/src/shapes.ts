@@ -1473,7 +1473,7 @@ export interface BoardFollowed {
   /** Who of the team's owners lets what changes here go there too, and since when. Without it nothing is written there. */
   /** `bar`: why nothing can go there all the same, though the board is read. */
   /** `to`: the names of the lists there that new work goes to, by its list here, and of the first, which takes what has none. */
-    /** Of a space: `done_to` and `dropped_to` are the ids of the statuses that what ends here goes to, and dropped work stays as it is there without one; `again_hours` is within how many hours what Jira did not take is tried again. */
+    /** Of a space: `done_to` and `dropped_to` are the ids of the statuses that what ends here goes to, and dropped work stays as it is there without one. Without `done_to`, where it is empty or where it is none of `ends` any more, an owner has to choose again; `again_hours` is within how many hours what Jira did not take is tried again. */
   /** `new_as`: the type of work that new work becomes there, with its name once the space was read; `lacks`: what Brigade may not do there, though it may change work items. */
   writes?: { by: PersonId; since: Time; bar?: "key_only_reads" | "board_only_reads"; to?: { first: string; lists: Record<ListKey, string> }; done_to?: string | null; dropped_to?: string | null; again_hours?: number; new_as?: { id: string; name?: string }; lacks?: ("assign" | "make" | Unknown)[] };
   /** Who of the owners has what is made here go there too, and since when. */
@@ -1565,6 +1565,8 @@ export interface NamedThere {
 /** A status that ends work in a space of Jira. */
 export interface EndsThere {
   id: string;
+  /** The ids of the others of that name, where a type has one of its own. Any of them can be the one that was chosen. */
+  also?: string[];
   name: string;
   is_dropped: boolean;
   /** The types of work item that have no such status, by their names there. */
@@ -1587,7 +1589,7 @@ export interface TypeThere {
 /** A change of one work item that does not go to its card. */
 export interface StaysHere {
   number: number;
-  why: "no_list" | "nobody_there" | "not_whole" | "too_long" | "password" | "refused" | "full" | "no_card" | "waits" | "unread" | "unclear" | "not_made" | "wants" | "no_way" | "asks_first" | "asks_during" | "not_named" | "kind_lacks_it" | Unknown;
+  why: "no_list" | "nobody_there" | "not_whole" | "too_long" | "password" | "refused" | "full" | "no_card" | "waits" | "unread" | "unclear" | "not_made" | "wants" | "no_way" | "asks_first" | "asks_during" | "not_named" | "done_again" | "dropped_again" | "kind_lacks_it" | Unknown;
   /** Of a move in Jira: the names of the statuses that it is in there and that it was to go to, and where that is the reason of the fields that are to be filled in and of its type. Of new work that Jira did not make: the type that it was to become, and the fields that a new one needs. */
   from?: string;
   to?: string;
@@ -2257,7 +2259,7 @@ export interface Requests {
   "take-back": { asks: OfBoard; answers: { is: "here" } };
   /** Whether what changes here goes there. */
   "files-come": { asks: FilesComeAsk; answers: { board: string } };
-  /** To a space of Jira with the statuses that what ends here goes to, by their ids; without `dropped_to` what is dropped here stays as it is there. Asked again with others, it goes on with those. */
+  /** To a space of Jira with the statuses that what ends here goes to, by their ids; without `dropped_to` what is dropped here stays as it is there, and with an empty one an owner has to choose that again still. Asked again with others, it goes on with those. */
   "write-back": { asks: OfBoard & { is_on: boolean; /** That the owner had it in front of them that files go there too. */ with_files?: boolean; done_to?: string; dropped_to?: string }; answers: { writes: boolean } };
   /** Whether that can be, of a space of Jira that is here. */
   "may-write": { asks: OfBoard; answers: MayWriteAnswer };

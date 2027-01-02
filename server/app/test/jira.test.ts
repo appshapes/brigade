@@ -28,6 +28,8 @@ const STAYS: [Parameters<typeof staysSaid>[0], string][] = [
   [{ why: "refused", field: "list", from: "To do", to: "Done" }, "It is still in “To do” there. Jira did not take the step to “Done”. It is tried again within the hour, and sooner when somebody changes it there."],
   [{ why: "refused" }, "Jira did not take a comment on it. It is tried again within the hour, and sooner when somebody changes it there."],
   [{ why: "not_named", field: "state", from: "Someday" }, "It is still in “Someday” there, because no status is chosen for dropped work."],
+  [{ why: "done_again", field: "state", from: "In progress" }, "It is still in “In progress” there, because the status for done work has to be chosen again. An owner of the team can do that on the page Jira. After that it goes by itself."],
+  [{ why: "dropped_again", field: "state", from: "In progress" }, "It is still in “In progress” there, because the status for dropped work has to be chosen again. An owner of the team can do that on the page Jira. After that it goes by itself."],
   [{ why: "kind_lacks_it", field: "state", from: "Someday", to: "Rejected", kind: "Bug" }, "It is still in “Someday” there, because a Bug has no “Rejected” in Jira."],
   [{ why: "kind_lacks_it", field: "state", from: "Someday", to: "Rejected", kind: "Epic" }, "It is still in “Someday” there, because an Epic has no “Rejected” in Jira."],
   [{ why: "no_list", field: "list" }, "No status in Ferry app goes with “Doing”."],
@@ -576,6 +578,63 @@ for (const name of BROWSERS) describe(`the page Jira, in ${name}`, () => {
     }
   });
 
+  test("a status that is gone there, or that the server forgot, is chosen again, and choosing one chooses no other", async () => {
+    const { on, page, its } = await start();
+    try {
+      const { switches } = on.server;
+      await page.getByRole("button", { name: "Bring it here" }).click();
+      await page.locator(".told").getByText("Ferry app is here").waitFor();
+      const part = its.getByRole("region", { name: "Changes made here" });
+      const row = (name: string) => part.getByRole("button", { name: `What is ${name}` });
+      const values = async () => (await part.locator(".who-is-who").first().getByRole("listitem").allInnerTexts()).map((text) => text.split("\n").at(-1));
+      const has = async (done_to: string | null, dropped_to: string | null, ends = ENDS) => {
+        switches.stands = { space: { key: "FERRY-41", for_some: 0, hidden: 0, ends }, writes: { by: on.board().people[0]!.id, since: "2026-12-31T12:00:00Z", again_hours: 1, done_to, dropped_to } };
+        await on.open("jira");
+        await part.getByText("Done here", { exact: true }).waitFor();
+      };
+      const pick = async (name: string, options: string[], option: string) => {
+        await row(name).click();
+        assert.deepEqual(await page.getByRole("option").allInnerTexts(), options, "none of them is ticked");
+        await page.getByRole("option", { name: option, exact: true }).click();
+      };
+      for (const [done_to, dropped_to] of [[null, null], ["98", "99"]] as const) {
+        await has(done_to, dropped_to);
+        assert.deepEqual(await values(), ["waits for a status", "waits for a status"]);
+        await part.getByText("What is done or dropped here stays as it is there until you choose a status for each again, for done work first. Then it goes there by itself.").waitFor();
+        assert.equal(await row("dropped here").count(), 0, "done work comes first");
+        // The one that the page would propose can be chosen too.
+        await pick("done here", ["Done", "Released"], "Done");
+        await part.getByText("goes to Done", { exact: true }).waitFor();
+        await until(async () => (await values())[1] === "waits for a status", "dropped work still waits");
+        await until(() => switches.stands.writes?.done_to === "4", "the choice went");
+        assert.equal(switches.stands.writes?.dropped_to, dropped_to ?? "", "and no other");
+        await part.getByText("What is dropped here stays as it is there until you choose a status for it again. Then it goes there by itself.").waitFor();
+        await until(() => row("dropped here").evaluate((one) => one.getAttribute("aria-disabled") !== "true"), "it can be chosen now");
+        await pick("dropped here", ["Rejected", "Won’t do", "Stays as it is there"], "Stays as it is there");
+        await part.getByText("stays as it is there", { exact: true }).waitFor();
+        assert.equal(await part.getByText("Then it goes there by itself.").count(), 0);
+        await until(() => switches.stands.writes?.dropped_to === null, "the second choice went");
+        assert.equal(switches.stands.writes?.done_to, "4");
+      }
+      // One whose type has it under an id of its own is no other.
+      const own = ENDS.map((end) => (end.id === "4" ? { ...end, also: ["41"] } : end));
+      await has("41", null, own);
+      assert.deepEqual(await values(), ["goes to Done", "stays as it is there"]);
+      await row("done here").click();
+      assert.deepEqual(await page.getByRole("option").allInnerTexts(), ["Done\nnow", "Released"]);
+      await page.keyboard.press("Escape");
+      // Before the statuses are read, nobody is asked to choose one.
+      await has(null, null, []);
+      assert.deepEqual(await values(), ["waits for a status", "waits for a status"]);
+      assert.equal(await part.getByText("Then it goes there by itself.").count(), 0);
+      await has("98", null);
+      assert.deepEqual(await values(), ["waits for a status", "stays as it is there"]);
+      await part.getByText("What is done here stays as it is there until you choose a status for it again. Then it goes there by itself.").waitFor();
+    } finally {
+      await on.end();
+    }
+  });
+
   test("an owner says what new work becomes there, has it go there and stops it, and whoever adds something says it of that", async () => {
     const { on, page, its } = await start();
     try {
@@ -793,6 +852,24 @@ for (const name of BROWSERS) describe(`the page Jira, in ${name}`, () => {
       const some = its.getByText("9 comments and up to 4 work items that only some may read");
       await some.waitFor();
       assert.ok(await some.evaluate((one) => one.scrollWidth <= one.clientWidth));
+    } finally {
+      await on.end();
+    }
+  });
+
+  withEachLetters(test, "a status that waits for the other one stands in line with it, on a phone too", async () => {
+    const { on, page, its } = await start();
+    try {
+      await page.getByRole("button", { name: "Bring it here" }).click();
+      await page.locator(".told").getByText("Ferry app is here").waitFor();
+      on.server.switches.stands = { space: { key: "FERRY-41", for_some: 0, hidden: 0, ends: ENDS }, writes: { by: on.board().people[0]!.id, since: NOW, again_hours: 1, done_to: null, dropped_to: null } };
+      await on.open("jira");
+      for (const [width, height] of [[1280, 900], [390, 844]] as const) {
+        await page.setViewportSize({ width, height });
+        const ends = await its.getByText("waits for a status", { exact: true }).evaluateAll((all) => all.map((one) => one.getBoundingClientRect().right));
+        assert.equal(ends.length, 2);
+        assert.ok(Math.abs(ends[0]! - ends[1]!) < 1, `they end at ${ends.join(" and ")}, at a width of ${width}`);
+      }
     } finally {
       await on.end();
     }

@@ -980,6 +980,55 @@ async fn dropped_work_goes_where_the_owner_said() {
     assert_eq!(space.stands().await["writes"]["since"], yes, "it is the same yes");
 }
 
+/// A status that was chosen for work that ends here is taken away there. That work says that another has to be chosen, and goes once it is. What
+/// its owner chose for dropped work is lost by itself, and to have named nothing for it is no loss.
+#[tokio::test]
+async fn a_status_that_is_gone_is_to_be_chosen_again() {
+    let space = Space::writes("gone").await;
+    for (id, by) in [("10104", ("10204", "Landed")), ("10105", ("10205", "Given up"))] {
+        space.at.replaces_status(0, id, by);
+    }
+    space.after(61).await;
+    space.does(4, json!({"do": "state", "is": "done"})).await;
+    space.does(5, json!({"do": "state", "is": "dropped"})).await;
+    let (done, dropped) = (
+        json!({"number": 4, "why": "done_again", "field": "state", "from": "Under way"}),
+        json!({"number": 5, "why": "dropped_again", "field": "state", "from": "To do"}),
+    );
+    for minutes in [1, 61] {
+        space.after(minutes).await;
+        assert_eq!(space.stays().await, json!([done, dropped]));
+    }
+    assert_eq!(space.told(), Vec::<String>::new());
+
+    space.at.opens(0, "QUAY-4", &[("31", "10204", NO_FORM)]);
+    let goes_to = async |dropped: Option<&str>| {
+        let (done, dropped) = ("10204".to_owned(), dropped.map(str::to_owned));
+        let ends = EndsGoTo {
+            done,
+            dropped,
+            new_as: None,
+        };
+        space
+            .owner(|browser, team, tool, space| ConnectionAsk::WriteBackTo(browser, team, tool, space, ends))
+            .await;
+    };
+    // The one for dropped work is not known, or was chosen and is gone.
+    for unnamed in ["", "10105"] {
+        goes_to(Some(unnamed)).await;
+        space.after(1).await;
+        assert_eq!(
+            (space.stays().await, space.status("QUAY-4")),
+            (json!([dropped]), "Landed".to_owned())
+        );
+    }
+    goes_to(None).await;
+    space.after(1).await;
+    assert_eq!(space.stays().await[0]["why"], "not_named");
+    space.after(61).await;
+    assert_eq!(space.told(), ["1004104 31"]);
+}
+
 /// Who has a work item and where it stands in its list stay here where the account may not say them in Jira. The rest goes, nobody asks Jira for
 /// them, and the page says it. Once the account may, they go.
 #[tokio::test]

@@ -506,6 +506,7 @@ fn lists(types: &[Type], issues: &[&Issue], settled: &Settled, out: ReleasesAre)
             Some(end) => end.is_dropped |= is_dropped,
             None => lists.ends.push(End {
                 id: status.id.clone(),
+                also: Vec::new(),
                 name: status.name.clone(),
                 is_dropped,
                 lacks: None,
@@ -518,6 +519,16 @@ fn lists(types: &[Type], issues: &[&Issue], settled: &Settled, out: ReleasesAre)
         .filter(|one| !above.contains(one.id.as_str()))
         .collect();
     for end in &mut lists.ends {
+        // Of every type, as whoever chose one may have had it from any.
+        let same = types
+            .iter()
+            .flat_map(|one| &one.statuses)
+            .filter(|status| ends_as(status, &end.name));
+        let also: BTreeSet<&String> = same
+            .map(|status| &status.id)
+            .filter(|id| **id != end.id)
+            .collect();
+        end.also = also.into_iter().cloned().collect();
         let has = |one: &&&Type| one.statuses.iter().any(|status| ends_as(status, &end.name));
         let lacks = of_cards
             .iter()
@@ -1202,6 +1213,15 @@ impl Kept {
 
         let done_as = chosen(types, settled.to_done.as_ref());
         let dropped_as = chosen(types, settled.to_dropped.as_ref());
+        // Nobody names a status for dropped work alone, so without one for done work both are lost.
+        let is_meant = settled.to_dropped.is_none() && settled.to_done.is_some();
+        let to_name = [
+            (To::Done, done_as.is_none()),
+            (To::Dropped, dropped_as.is_none() && !is_meant),
+        ];
+        let to_name = { to_name.into_iter() }
+            .filter_map(|(to, is_lost)| is_lost.then_some(to))
+            .collect();
         // A type of work item that Jira did not tell of lacks nothing that is known.
         let lacks = |issue: &Issue| {
             let is = &issue.fields.is;
@@ -1501,6 +1521,7 @@ impl Kept {
             ends: lists.ends,
             done_as: done_as.map(str::to_owned),
             dropped_as: dropped_as.map(str::to_owned),
+            to_name,
             highest,
             key: space.key.clone(),
             epics: epic_keys,

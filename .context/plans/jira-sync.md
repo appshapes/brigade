@@ -748,7 +748,8 @@ The numbers 0.1 and "less than a second" are those of a site with some 50 issues
 
 Three things stay open, and nothing waits for them:
 
-- What does Jira mail of our changes, and to whom? No session reads anybody's mail. The plan takes that mail goes out, and the pages say so.
+- What does Jira mail of our changes? No such mail was seen. The one person at the made-up site got none, by their own word. That shows nothing: the only space there that Brigade wrote to has no rules for mail [tried].
+  Each of the seven spaces there that a team manages itself has such rules. All of them name whoever has the issue, reported it or watches it, at each change and each comment [tried]. So the plan still takes that mail goes out, and the pages say so.
 - Who may release a version without being an admin of the space? For us only the result counts.
 - Does our account see that a space is archived? Jira refused to archive one for an admin of the whole Jira, on the Standard plan: 403, "You cannot archive this project."
 

@@ -438,6 +438,10 @@ fn what_ends_goes_where_the_owner_of_a_space_says() {
     assert_eq!((done, dropped), (to("10104"), to("10105")));
     let other = writes(&mut rig, true, Some(&ends("10109", None))).unwrap();
     assert_eq!(other, (since, to("10109"), None));
+    // To name nothing yet for dropped work is a word of its own.
+    let (_, _, dropped) = writes(&mut rig, true, Some(&ends("10104", Some("")))).unwrap();
+    assert_eq!(dropped, to(""));
+    writes(&mut rig, true, Some(&ends("10109", None))).unwrap();
     // The switch for the files speaks of Trello alone, and is no yes to files for a space.
     for is_on in [false, true] {
         assert_eq!(rig.has_files(is_on, &["10041"])["goes_to"], Value::Null);
@@ -468,6 +472,17 @@ fn what_ends_goes_where_the_owner_of_a_space_says() {
         let now = new_work(&mut rig, is_on, new_as).unwrap();
         assert_eq!(now, (then.0, to(then.1)), "{is_on:?} {new_as:?}");
     }
+    // A server that forgot all three, as after one that does not know them: to choose a status chooses no type while new work goes there.
+    for (is_on, then) in [(true, None), (false, to("10001"))] {
+        new_work(&mut rig, Some(is_on), Some("10002")).unwrap();
+        let team = rig.state.teams.get_mut(&rig.team).unwrap();
+        let its = team.connections.get_mut(&space.connection).unwrap();
+        let its = its.boards.get_mut("10041").unwrap().space.as_mut().unwrap();
+        (its.done_to, its.dropped_to, its.new_as) = (None, None, None);
+        writes(&mut rig, true, Some(&ends("10104", Some("")))).unwrap();
+        assert_eq!(new_work(&mut rig, None, None).unwrap(), (is_on, then));
+    }
+    new_work(&mut rig, None, Some("10002")).unwrap();
     // Where else finished work goes is another word, and leaves the type as it is.
     writes(&mut rig, true, Some(&ends("10104", None))).unwrap();
     assert_eq!(new_work(&mut rig, None, None).unwrap(), (false, to("10002")));

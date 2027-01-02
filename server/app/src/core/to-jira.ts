@@ -6,18 +6,33 @@ import { aKind } from "./in-step.ts";
 import { count, quoted } from "./look.ts";
 import { listed } from "./project.ts";
 
-/** The statuses that work goes to when it ends here, by their ids. Without `dropped` what is dropped here stays as it is there. */
+/** The statuses that work goes to when it ends here, by their ids. Without `dropped` what is dropped here stays as it is there. An empty one is to be chosen again. */
 export interface GoesTo {
   done: string;
   dropped: string | undefined;
 }
 
-/** What was chosen, or else what is proposed: the first of each there. None while the server has not read the space yet. */
+/** What was chosen, or what is proposed before changes go there: the first of each there. None while the server has not read the space yet. */
 export function goesTo({ space, writes }: Pick<BoardFollowed, "space" | "writes">): GoesTo | undefined {
-  if (writes?.done_to) return { done: writes.done_to, dropped: writes.dropped_to ?? undefined };
+  // A server that forgot the one forgot both. Nothing is proposed then: it would look like a choice, and nothing goes there.
+  if (writes) return writes.done_to ? { done: writes.done_to, dropped: writes.dropped_to ?? undefined } : { done: "", dropped: "" };
   const first = (is_dropped: boolean) => space?.ends?.find((end) => end.is_dropped === is_dropped)?.id;
   const done = first(false);
   return done === undefined ? undefined : { done, dropped: first(true) };
+}
+
+/** The one of them that was chosen: each type can have one of its own under that name. */
+export const endOf = (ends: readonly EndsThere[], id: string | undefined): EndsThere | undefined => ends.find((end) => id !== undefined && (end.id === id || end.also?.includes(id)));
+/** Whether it is to be chosen again: nobody knows it, or it is not there any more. */
+export const isLost = (ends: readonly EndsThere[], id: string | undefined): boolean => id === "" || (id !== undefined && ends.length > 0 && !endOf(ends, id));
+
+/** What an owner has to choose again, and what is so until then. */
+export function lostSaid(ends: readonly EndsThere[], { done, dropped }: GoesTo, isYours: boolean): string | undefined {
+  const lost = [isLost(ends, done) ? "done" : [], isLost(ends, dropped) ? "dropped" : []].flat();
+  // Before the statuses are read there is nothing to choose from.
+  if (lost.length === 0 || ends.length === 0) return undefined;
+  const isBoth = lost.length === 2;
+  return `What is ${lost.join(" or ")} here stays as it is there until ${isYours ? "you choose" : "an owner of the team chooses"} a status for ${isBoth ? "each" : "it"} again${isBoth && isYours ? ", for done work first" : ""}. Then it goes there by itself.`;
 }
 
 /** Up to three types by name, and how many others. */
@@ -26,7 +41,7 @@ const some = (names: readonly string[]): string => (names.length <= 3 ? listed(n
 /** What a type of work item has no status for, of the ones that are chosen: work of that type cannot end there as the rest does. */
 export function lacksSaid(ends: readonly EndsThere[], { done, dropped }: GoesTo): string[] {
   return ([[done, "done"], [dropped, "dropped"]] as const).flatMap(([id, how]) => {
-    const { name, lacks = [] } = ends.find((end) => end.id === id) ?? {};
+    const { name, lacks = [] } = endOf(ends, id) ?? {};
     const [one] = lacks;
     if (name === undefined || one === undefined) return [];
     return [lacks.length === 1

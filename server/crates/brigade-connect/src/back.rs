@@ -227,6 +227,10 @@ pub enum Stays {
     AsksDuring,
     /// It was dropped here, and the board's owner named nothing that dropped work goes to there.
     NotNamed,
+    /// It was done here, and what the board's owner named for that is not there any more: they have to name another.
+    DoneAgain,
+    /// The same of one that was dropped here.
+    DroppedAgain,
     /// It was dropped here, and a card of its kind has nothing of that name there.
     KindLacksIt,
     /// A new card of that kind wants something filled in there that nobody here can know.
@@ -1234,6 +1238,8 @@ impl One<'_> {
             });
         }
         let first = all.next().ok_or_else(|| match () {
+            () if to == [To::Done] && self.there.to_name.contains(&To::Done) => Stays::DoneAgain,
+            () if to == [To::Dropped] && self.there.to_name.contains(&To::Dropped) => Stays::DroppedAgain,
             () if to == [To::Dropped] && self.there.dropped_as.is_none() => Stays::NotNamed,
             () if to.iter().all(|to| self.card.kind_lacks.contains(to)) => Stays::KindLacksIt,
             () => Stays::NoWay,
@@ -1287,8 +1293,11 @@ impl One<'_> {
 
     /// The same for a card that stays, where it is its way that does not go.
     fn between(&self, why: Stays) -> Option<Between> {
-        use Stays::{AsksDuring, AsksFirst, KindLacksIt, NoWay, NotNamed};
-        let is_way = matches!(why, NoWay | AsksFirst | AsksDuring | NotNamed | KindLacksIt);
+        use Stays::{AsksDuring, AsksFirst, DoneAgain, DroppedAgain, KindLacksIt, NoWay, NotNamed};
+        let is_way = matches!(
+            why,
+            NoWay | AsksFirst | AsksDuring | NotNamed | DoneAgain | DroppedAgain | KindLacksIt
+        );
         is_way.then_some(self.to(self.leads_to()??.first()?))
     }
 

@@ -958,7 +958,8 @@ impl Follower {
             };
             let ways = self.ways(with, &work, &look).await?.of(&some);
             // A tool gives no way either where the account may move nothing. That is the board's, and no card's.
-            let has_no_way = ways.stays.iter().any(|one| one.why == Stays::NoWay);
+            let is_none = |why| matches!(why, Stays::NoWay | Stays::DoneAgain | Stays::DroppedAgain);
+            let has_no_way = ways.stays.iter().any(|one| is_none(one.why));
             if has_no_way {
                 let is_barred = self.bars(with, &work).await;
                 if is_barred.map_err(|trouble| Stopped::Held(Held::By(trouble)))? {

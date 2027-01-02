@@ -188,6 +188,9 @@ pub struct SourceBoard {
     /// What its owner named for work that ends here, by its name there: as done, and as dropped. Each is none where nothing is named.
     pub done_as: Option<String>,
     pub dropped_as: Option<String>,
+    /// Those of the two that its owner has to name again: what was named is not there any more or ends no work now, or nobody knows it, as
+    /// once a server that does not write it down ran in between. To name nothing for dropped work is a choice, and is not in here.
+    pub to_name: Vec<To>,
     /// The highest number that a card there has, also of those that are not handed over; 0 where the cards say it.
     pub highest: i64,
     /// The keys of its epics, whatever becomes of them.
@@ -285,6 +288,8 @@ pub struct SourceRelease {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct End {
     pub id: String,
+    /// The ids of the others of that name: each kind of card can have one of its own.
+    pub also: Vec<String>,
     pub name: String,
     /// Whether the work is not going to be done then.
     pub is_dropped: bool,

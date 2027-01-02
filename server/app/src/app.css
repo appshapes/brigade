@@ -1619,6 +1619,8 @@ dialog .its-rows li > div > .icon { flex: none; width: 16px; color: var(--quiet)
 .who-there > .its-work { display: block; }
 .who-is-who li:has(.its-work) { padding-block: 4px; }
 .who-is-who button { max-width: 60%; }
+/* A value that cannot be pressed ends where those of the other lines do: before the arrow of a button. */
+.who-is-who:has(> li > button) > li > .cut + .cut { flex: none; max-width: 60%; margin-right: 30px; }
 .who-is-who + p { margin-top: 6px; }
 .who-is-who + p:not(:empty) + p { margin-top: 10px; }
 .unfit { display: grid; gap: 6px; line-height: 1.5; }

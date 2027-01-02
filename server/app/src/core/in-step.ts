@@ -275,6 +275,7 @@ function staysInJira({ why, field, from, to, asks = [], kind, says, on }: Stay, 
     case "asks_first": return `It stays in ${quoted(from)} there until ${listed(asks.map(quoted))} ${asks.length === 1 ? "is" : "are"} filled in. After that it goes by itself.`;
     case "asks_during": return `${isIn}. The step to ${quoted(to)} asks for ${listed(asks.map(quoted))}, which a person has to choose. Somebody can take that step in Jira.`;
     case "not_named": return `${isIn}, because no status is chosen for dropped work.`;
+    case "done_again": case "dropped_again": return `${isIn}, because the status for ${why === "done_again" ? "done" : "dropped"} work has to be chosen again. An owner of the team can do that on the page Jira. After that it goes by itself.`;
     case "kind_lacks_it": return `${isIn}, because ${aKind(kind ?? "")} has no ${quoted(to)} in Jira.`;
     // Of new work, which is in no status there yet.
     case "refused": if (kind) return `Jira did not make a new ${kind} of it${said}. ${within}.`;

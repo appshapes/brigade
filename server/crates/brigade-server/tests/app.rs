@@ -2859,6 +2859,8 @@ fn an_owner_lets_changes_go_to_a_space_of_jira() {
         (&then["since"], &then["dropped_to"]),
         (&first["since"], &Value::Null)
     );
+    // A server that forgot both has one named after the other, and nothing else is to be named.
+    assert_eq!(dana.ask(&world, "write-back", yes("10104", Some(""))).0, 400);
 
     // New work becomes a task until its owner says another type, and it goes there on a second word of theirs.
     let deadline = Instant::now() + Duration::from_secs(60);
@@ -2939,6 +2941,31 @@ fn an_owner_lets_changes_go_to_a_space_of_jira() {
     );
     assert_eq!(sends(&dana.ok(&world, "trial", turns("everybody"))), Value::Null);
     assert_eq!(ready(&mut kim, &world).get("writes"), None);
+
+    // Both statuses are taken away there, and an owner names one after the other.
+    dana.ok(&world, "write-back", yes("10104", Some("10105")));
+    for (id, by) in [("10104", ("10204", "Landed")), ("10105", ("10205", "Given up"))] {
+        jira.replaces_status(0, id, by);
+    }
+    let world = with_tool(world, "jira", is.clone());
+    assert_eq!(ready(&mut dana, &world)["space"]["ends"][0]["id"], "10204");
+    assert_eq!(dana.ask(&world, "write-back", yes("10106", Some("10105"))).0, 400);
+    dana.ok(&world, "write-back", yes("10204", Some("10105")));
+    let then = ready(&mut kim, &world)["writes"].clone();
+    assert_eq!(
+        (&then["done_to"], &then["dropped_to"]),
+        (&json!("10204"), &json!("10105"))
+    );
+    dana.ok(&world, "write-back", yes("10204", None));
+    for (id, by) in [
+        ("10204", ("10104", "Shipped")),
+        ("10205", ("10105", "Not going to happen")),
+    ] {
+        jira.replaces_status(0, id, by);
+    }
+    dana.ok(&world, "write-back", no.clone());
+    let world = with_tool(world, "jira", is.clone());
+    ready(&mut dana, &world);
 
     // The same while the whole server is without Jira, where the yes stands on.
     dana.ok(&world, "write-back", yes("10104", None));

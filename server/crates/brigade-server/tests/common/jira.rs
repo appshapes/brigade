@@ -1118,6 +1118,19 @@ impl Jira {
         });
     }
 
+    /// Somebody takes a status of the nth space away, and what was in it is in a new one.
+    pub fn replaces_status(&self, nth: usize, id: &str, (by, name): (&str, &str)) {
+        self.with(|there| {
+            let space = &mut there.spaces[nth];
+            let types = space.statuses.as_array_mut().unwrap().iter_mut();
+            let statuses = types.flat_map(|one| one["statuses"].as_array_mut().unwrap());
+            let on_issues = { space.issues.iter_mut() }.map(|issue| &mut issue["fields"]["status"]);
+            for status in statuses.chain(on_issues).filter(|status| status["id"] == id) {
+                (status["id"], status["name"]) = (json!(by), json!(name));
+            }
+        });
+    }
+
     /// What an issue says now.
     #[allow(dead_code, reason = "the follower's tests alone look at it")]
     pub fn fields(&self, nth: usize, key: &str) -> Value {

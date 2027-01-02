@@ -443,7 +443,9 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
         const beside = besideIt(asks.board);
         const { writes: had, ...others } = beside ?? switches.stands;
         const ends = others.space?.ends ?? [];
-        if (is_on && [[done_to, false], [dropped_to, true]].some(([id, is]) => (id !== undefined || !is) && !ends.some((end) => end.id === id && end.is_dropped === is))) throw new Refused({ code: "invalid_input", message: "That is no status that ends work in this space.", retryable: false });
+        // What stays as it was can be gone there. Once nobody knows either, the one for dropped work is empty until it is named.
+        const was = had && (had.done_to ? [had.done_to, had.dropped_to] : [undefined, ""]);
+        if (is_on && ([[done_to, false], [dropped_to, true]] as const).some(([id, is]) => (id !== undefined || !is) && !(id !== undefined && id === was?.[Number(is)]) && !ends.some((end) => end.id === id && end.is_dropped === is))) throw new Refused({ code: "invalid_input", message: "That is no status that ends work in this space.", retryable: false });
         // Another status alone keeps whose word it is, and since when.
         const { new_work: _, ...without } = others;
         stand(beside, is_on ? { ...others, writes: { by: you(board).id, since: new Date().toISOString(), again_hours: 1, new_as: { id: "10001", name: "Task" }, ...had, done_to: done_to!, dropped_to: dropped_to ?? null } } : without);
