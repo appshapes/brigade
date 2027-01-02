@@ -846,6 +846,24 @@ for (const name of BROWSERS) describe(`the page Jira, in ${name}`, () => {
     }
   });
 
+  withEachLetters(test, "a status that waits for the other one stands in line with it, on a phone too", async () => {
+    const { on, page, its } = await start();
+    try {
+      await page.getByRole("button", { name: "Bring it here" }).click();
+      await page.locator(".told").getByText("Ferry app is here").waitFor();
+      on.server.switches.stands = { space: { key: "FERRY-41", for_some: 0, hidden: 0, ends: ENDS }, writes: { by: on.board().people[0]!.id, since: NOW, again_hours: 1, done_to: null, dropped_to: null } };
+      await on.open("jira");
+      for (const [width, height] of [[1280, 900], [390, 844]] as const) {
+        await page.setViewportSize({ width, height });
+        const ends = await its.getByText("waits for a status", { exact: true }).evaluateAll((all) => all.map((one) => one.getBoundingClientRect().right));
+        assert.equal(ends.length, 2);
+        assert.ok(Math.abs(ends[0]! - ends[1]!) < 1, `they end at ${ends.join(" and ")}, at a width of ${width}`);
+      }
+    } finally {
+      await on.end();
+    }
+  });
+
   test("a look at a space says of files that are too large that they stay, and that later ones come, though none comes now", async () => {
     const { on, page } = await start();
     try {
