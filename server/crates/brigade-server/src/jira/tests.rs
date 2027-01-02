@@ -509,6 +509,19 @@ async fn brigade_only_reads_where_its_account_or_its_id_may_do_no_more() {
         at.with(|there| there.closed = Some("mypermissions"));
         assert_eq!(jira.bars(&quay).await, Err(Trouble::Refused));
     }
+    // Without one of these the rest goes all the same, and the page says what does not.
+    for (lacks, says) in [
+        ("ASSIGN_ISSUES", Some(vec!["assign"])),
+        ("CREATE_ISSUES", Some(vec!["make"])),
+        ("SCHEDULE_ISSUES", None),
+    ] {
+        let (at, jira) = way_in();
+        at.with(|there| (there.lacks, there.writes) = (Some(lacks), true));
+        let quay = at.id(0).to_string();
+        assert_eq!(jira.there_now().lacks.get(&quay), None, "nobody asked yet");
+        assert_eq!(jira.bars(&quay).await, Ok(None), "{lacks}");
+        assert_eq!(jira.there_now().lacks.get(&quay), says.as_ref(), "{lacks}");
+    }
 }
 
 /// The window asks again and again, Jira is asked every few seconds at the most, and a role that somebody gave meanwhile is seen then.

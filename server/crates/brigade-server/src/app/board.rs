@@ -983,6 +983,9 @@ impl Fold {
                             one["space"]["ends"] = its.ends.iter().map(end_there).collect();
                             if one.get("writes").is_some() {
                                 one["writes"]["again_hours"] = json!(spaces.again_hours);
+                                if let Some(lacks) = spaces.lacks.get(id) {
+                                    one["writes"]["lacks"] = json!(lacks);
+                                }
                             }
                         }
                         let copied = copies::were(&self.board, id);
@@ -1162,6 +1165,17 @@ fn is_here(one: &mut Value, board: &Followed, its: &Standing, others: &[Apart<'_
         if let Some(space) = &board.space {
             one["writes"]["done_to"] = json!(space.done_to);
             one["writes"]["dropped_to"] = json!(space.dropped_to);
+            if let Some(id) = &space.new_as {
+                let named = its
+                    .new_as
+                    .as_ref()
+                    .filter(|(is, name)| is == id && !name.is_empty());
+                one["writes"]["new_as"] = match named {
+                    Some((_, name)) => json!({"id": id, "name": name}),
+                    // After a start it was not read yet.
+                    None => json!({"id": id}),
+                };
+            }
         }
     }
     if let Some(new_work) = &board.new_work {

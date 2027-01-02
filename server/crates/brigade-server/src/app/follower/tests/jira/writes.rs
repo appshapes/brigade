@@ -781,6 +781,50 @@ async fn dropped_work_goes_where_the_owner_said() {
     assert_eq!(space.stands().await["writes"]["since"], yes, "it is the same yes");
 }
 
+/// Who has a work item and where it stands in its list stay here where the account may not say them in Jira. The rest goes, nobody asks Jira for
+/// them, and the page says it. Once the account may, they go.
+#[tokio::test]
+async fn what_the_account_may_not_say_there_stays_here() {
+    let space = Space::writes("rights-some").await;
+    space.at.with(|there| there.lacks = Some("ASSIGN_ISSUES"));
+    space.after(61).await;
+    assert_eq!(space.stands().await["writes"]["lacks"], json!(["assign"]));
+    let had = space.at.fields(0, "QUAY-13")["assignee"].clone();
+    space.gives(13, Some("Mira Lund (Jira 2)")).await;
+    space
+        .does(13, json!({"do": "comment", "text": "It is ready."}))
+        .await;
+    for minutes in [1, 61] {
+        space.after(minutes).await;
+    }
+    assert_eq!(space.told(), ["1004113 comment"]);
+    assert_eq!(space.at.fields(0, "QUAY-13")["assignee"], had);
+    assert_eq!(space.item(13).await["assignee"], "Mira Lund (Jira 2)");
+    space.at.with(|there| there.lacks = None);
+    for minutes in [61, 1] {
+        space.after(minutes).await;
+    }
+    assert_eq!(space.told(), ["1004113 comment", "1004113 assignee"]);
+    assert_eq!(space.stands().await["writes"].get("lacks"), None);
+
+    let to_do = space.at.fields(0, "QUAY-5")["status"].clone();
+    space.at.edit(0, "QUAY-13", |fields| fields["status"] = to_do);
+    space.at.with(|there| there.lacks = Some("SCHEDULE_ISSUES"));
+    space.after(61).await;
+    let other = space.order("To do").await[0];
+    space.puts(other, "To do", "bottom").await;
+    for minutes in [1, 61] {
+        space.after(minutes).await;
+    }
+    assert_eq!((space.told().len(), space.stays().await), (2, Value::Null));
+    assert_eq!(space.order("To do").await.last(), Some(&other));
+    space.at.with(|there| there.lacks = None);
+    for minutes in [61, 1] {
+        space.after(minutes).await;
+    }
+    assert_eq!(space.told()[2..], [format!("10041{other:02} rank")]);
+}
+
 /// An account that may not change the issues any more stops all of it, says so once, and nothing is lost: it goes when the account may again.
 #[tokio::test]
 async fn what_waits_for_a_right_goes_once_it_is_there() {

@@ -24,6 +24,7 @@ use crate::source::{
     SourceTag, Stands, StaysThere, Takes, To, Tool, Uses, Wants, Was, Way, Ways, When, Writers,
 };
 use crate::trello::or_none;
+use crate::withheld::clean;
 
 /// A struct of members that may each be missing or `null`.
 macro_rules! members {
@@ -1507,7 +1508,7 @@ fn chosen<'a>(types: &'a [Type], id: Option<&String>) -> Option<&'a str> {
 /// What a type is called there; nothing for one that the space does not have any more.
 fn called(types: &[Type], id: &str) -> String {
     let its = types.iter().find(|one| one.id == id);
-    its.map(|one| one.name.clone()).unwrap_or_default()
+    its.map(|one| clean(&one.name).text).unwrap_or_default()
 }
 
 /// Where a step to a status leads here. One that ends work counts only where it was chosen for that, and by its name, because each type can

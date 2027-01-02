@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 use super::way::{Named, name};
 use super::{EPIC, ROW};
 use crate::trello::or_none;
+use crate::withheld::clean;
 
 /// The id of a space or of an issue: a number, so that nothing else gets into a question.
 pub type Id = u64;
@@ -423,7 +424,7 @@ pub fn of_types(text: &str) -> Option<OnPage<(Id, String)>> {
     let of: Types = serde_json::from_str(text).ok()?;
     let count = of.types.len();
     let fits = of.types.into_iter().filter(|one| one.level == 0 && !one.is_sub);
-    let fits = fits.map(|one| Some((one.id.parse().ok()?, line(&one.name))));
+    let fits = fits.map(|one| Some((one.id.parse().ok()?, clean(&line(&one.name)).text)));
     Some((count, of.total, fits.collect::<Option<_>>()?))
 }
 
@@ -439,7 +440,11 @@ pub fn of_fields(text: &str) -> Option<OnPage<String>> {
     let of: Fields = serde_json::from_str(text).ok()?;
     let count = of.fields.len();
     let wants = |one: &Wanted| one.is_required && !one.has_default && !SAID.contains(&one.id.as_str());
-    let names = of.fields.into_iter().filter(wants).map(|one| line(&one.name));
+    let names = of
+        .fields
+        .into_iter()
+        .filter(wants)
+        .map(|one| clean(&line(&one.name)).text);
     Some((count, of.total, names.collect()))
 }
 

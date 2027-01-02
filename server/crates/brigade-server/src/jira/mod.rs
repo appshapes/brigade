@@ -182,6 +182,8 @@ pub struct SpacesNow {
     pub only_reads: bool,
     /// Within how many hours what Jira did not take is tried again, though nobody changed it there.
     pub again_hours: u64,
+    /// By the space, what the account may not do there beside what has nothing go there at all, as far as Jira said.
+    pub lacks: BTreeMap<String, Vec<&'static str>>,
 }
 
 /// What a team is told when a space is not there for it, whether there is one or not.
@@ -361,21 +363,19 @@ impl Jira {
         Ok(best.map(|(id, ..)| id.to_string()))
     }
 
-    /// What new work can become in a space, for the page where an owner says it, and what the account may not do there beside that.
+    /// What new work can become in a space, for the page where an owner says it. What the account may do there is asked beside it, because an admin
+    /// can have let it since.
     ///
     /// # Errors
     /// Why Jira did not say.
     pub async fn new_work(&self, space: &str) -> Result<Value, Trouble> {
         let space = space.parse().map_err(|_| Trouble::Gone)?;
         let (types, rights) = tokio::join!(self.types(space), self.rights(space));
-        let (types, (may, _)) = (types?, rights?);
+        rights?;
+        let types = types?;
         let types = { types.iter() }
             .map(|(id, name, wants)| json!({"id": id.to_string(), "name": name, "wants": wants}));
-        Ok(json!({
-            "types": types.collect::<Vec<_>>(),
-            "assigns": may.contains(&May::Assign),
-            "makes": may.contains(&May::Make),
-        }))
+        Ok(json!({"types": types.collect::<Vec<_>>()}))
     }
 
     /// What somebody has to fill in on a new issue of a type that we have nothing for, by Jira's names.
@@ -403,7 +403,16 @@ impl Jira {
 
     /// What a page is told of the spaces here beside what the team's own record says.
     pub fn there_now(&self) -> SpacesNow {
+        let lacks = |may: &BTreeSet<May>| {
+            let all = [(May::Assign, "assign"), (May::Make, "make")];
+            let lacks = all.into_iter().filter(|(what, _)| !may.contains(what));
+            lacks.map(|(_, name)| name).collect::<Vec<_>>()
+        };
+        let may = self.state().may.clone();
+        let lacks = { may.iter() }.map(|(space, may)| (space.to_string(), lacks(may)));
+        let lacks = lacks.filter(|(_, lacks)| !lacks.is_empty()).collect();
         SpacesNow {
+            lacks,
             writes_back: self.writes_back,
             only_reads: self.calls.only_reads(),
             again_hours: self.spaces().again_hours(),

@@ -1,5 +1,5 @@
-//! Jira as the follower asks it. It has no history and calls nobody. What goes there is where work stands and comments: the rest is work item
-//! 838.
+//! Jira as the follower asks it. It has no history and calls nobody. What goes there are the title, the description, who has
+//! it, its tags, its list and place, how it ended, comments and new work; never a file.
 //!
 //! **What is known of a space** is in memory: the row of each of its issues, without a title but for the few that wait because of a copy here. So a minute in which something was changed asks for
 //! that alone. What no search shows is found by the rows of all: an issue that was deleted or moved away, and a link.
@@ -280,6 +280,13 @@ impl Jira {
                 (space, kept, are_all)
             }
         };
+        // What the account may not do there is not asked for, and the page says it. An admin can have let it since, or taken it away.
+        if are_all
+            && of.followed.writes.is_some()
+            && let Err(trouble) = self.rights(id).await
+        {
+            self.say(trouble);
+        }
         let archived = kept.finished(&settled, at);
         {
             let mut all = self.spaces();

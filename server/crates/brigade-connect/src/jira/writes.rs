@@ -199,6 +199,12 @@ impl Requests for Asks {
         })
     }
 
+    fn may_not(&self) -> BTreeSet<Field> {
+        let all = [(May::Assign, Field::Person), (May::Rank, Field::Place)];
+        let may_not = all.into_iter().filter(|(what, _)| !self.may(*what));
+        may_not.map(|(_, field)| field).collect()
+    }
+
     fn became(&mut self, _: &str, _: &str) {}
 
     fn did_not_move(&mut self, card: &str) {

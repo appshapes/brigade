@@ -94,6 +94,9 @@ async fn new_work_gets_its_issue_there_once() {
     assert_eq!(then["list"], item["list"]);
     assert_eq!(then["tags"], json!(["Harbour", "of ours alone", "Task"]));
     assert_eq!(space.stays().await, Value::Null);
+    let writes = space.stands().await["writes"].clone();
+    assert_eq!(writes["new_as"], json!({"id": "10001", "name": "Task"}));
+    assert_eq!(writes.get("lacks"), None, "{writes}");
 
     let (told, before) = (space.told(), space.cursor().await);
     for minutes in [1, 5, 61] {
@@ -150,6 +153,33 @@ async fn what_a_new_issue_needs_there_is_said() {
     space.looks().await;
     assert_eq!(space.there("Paint both gates")[1], "To do");
     assert_eq!(space.stays().await, Value::Null);
+}
+
+/// Where the account may make nothing, its owner's page says so, and what was made here says what Jira said.
+#[tokio::test]
+async fn what_the_account_may_not_make_there_is_said() {
+    let space = Space::writes("makes-may-not").await;
+    space.new_work_goes().await;
+    space.at.with(|there| there.lacks = Some("CREATE_ISSUES"));
+    space.after(61).await;
+    let writes = space.stands().await["writes"].clone();
+    assert_eq!((&writes["lacks"], writes.get("bar")), (&json!(["make"]), None));
+    let item = space.adds("Paint the gate", "To do", json!({})).await;
+    for _ in 0..3 {
+        space.after(5).await;
+    }
+    let stays = space.stays().await;
+    assert_eq!(
+        (&stays[0]["number"], &stays[0]["why"], &stays[0]["kind"]),
+        (&item["number"], &json!("refused"), &json!("Task")),
+        "{stays}"
+    );
+    space.at.with(|there| there.lacks = None);
+    for minutes in [61, 5, 1] {
+        space.after(minutes).await;
+    }
+    assert_eq!(space.stands().await["writes"].get("lacks"), None);
+    assert_eq!(space.there("Paint the gate")[1], "To do");
 }
 
 /// Somebody puts work there that was here before changes went there: all that it has goes with it. Work of nobody's that Jira gives to

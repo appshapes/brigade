@@ -126,6 +126,8 @@ pub struct Standing {
     pub closed: Option<(usize, usize)>,
     /// What ends work there, where each has a name of its own, as the board was read last.
     pub ends: Vec<End>,
+    /// What new work becomes there, where a board has several types: its id, and its name as the board was read last.
+    pub new_as: Option<(String, String)>,
     /// The issues of such a space that stay there because their copies here are not clear.
     pub copies: Arc<Vec<Issue>>,
 }
@@ -1145,7 +1147,8 @@ impl Follower {
         })
         .await;
         let (mut stayed, mut has_taken) = (None, false);
-        let mut fields = goes.fields.clone();
+        let (mut fields, may_not) = (goes.fields.clone(), asks.may_not());
+        fields.retain(|field, _| !may_not.contains(field));
         let mut over = None;
         let mut taken = vec![false; all.len()];
         for (nth, Ask { of, write, needs }) in all.iter().enumerate() {
@@ -1428,6 +1431,7 @@ impl Follower {
             let open = lists.into_iter().flatten().filter(|list| !list.is_archived);
             its.stands.lists = open.map(|list| (list.id.clone(), list.name.clone())).collect();
             its.stands.ends = look.source.boards.first().map(ends_of).unwrap_or_default();
+            its.stands.new_as = { look.source.boards.first() }.and_then(|board| board.makes.clone());
             if is_all {
                 // Its lists can have been changed since that was asked, or by what a call told of, and no time says so: then the
                 // next minute looks again.
