@@ -1576,7 +1576,10 @@ describe("every act with the keyboard alone", () => {
 
   test("a search from the box to a work item and back without the mouse, with every word marked", async () => {
     const page = await on.open("search");
+    // What was found for the letters before the last stays until then, and its rows go with the answer.
+    const answered = page.waitForResponse((answer) => answer.url().endsWith("/app/api/search") && answer.request().postDataJSON().query === "customer the");
     await page.keyboard.type("customer the");
+    await (await answered).finished();
     const hits = page.locator(".hits [data-id]");
     await hits.nth(2).waitFor();
     await page.getByText("Searching…").waitFor({ state: "detached" });

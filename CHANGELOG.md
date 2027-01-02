@@ -35,6 +35,7 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 
 #### Fixed
 
+- **What you type in a field the moment it appears stays there** (work item 827): the name of a list on the page Lists went back to the old one, and the words of a search left the box while the page's address kept them, when the first letters came before the page had quite finished.
 - **A space from Jira is not read once the server has lost how** (work item 895, [ADR 0157](docs/decisions/0157-do-not-read-a-space-of-jira-once-the-server-lost-how.md)). A server that went back to 0.77.0 and was updated again read it in another way than its owner chose, and the board changed by itself. Now everything stays as it is, and the page **Jira** tells the team's owner to let go of the space and bring it again
   ([A space from Jira](docs/team-admin/configure/features-in-trial.md#a-space-from-jira)).
 
