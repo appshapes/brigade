@@ -1710,7 +1710,9 @@ dialog.seen-large .inside { gap: 0; padding: 0; overflow: hidden; }
   .seen-large .reads article { flex: 1; padding: 18px 20px 40px; }
 }
 .trello .another { margin: 8px 0 0; }
+.trello .changes-of-many > li + li { margin-top: 6px; padding-top: 7px; border-top: 1px solid var(--line); }
 .trello .changes-of-many .its-ends { padding: 0 9px 8px; }
+.trello .changes-of-many .its-ends > p:first-child { margin-bottom: 8px; }
 .trello .changes-of-many .who-is-who { margin: 0; }
 @media (max-width: 760px) {
   .trello .changes-of-many .its-board:has(> .acts) { grid-template-columns: minmax(0, 1fr); }
