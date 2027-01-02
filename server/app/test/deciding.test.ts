@@ -554,8 +554,7 @@ for (const browser of BROWSERS) {
     answers(session, id, other, "At midnight", NOOR.name);
     await waits.getByText("asks you no longer").waitFor();
     assert.ok((await has(page)).startsWith("a: "));
-    // What was said of the first one is not said again: nothing was said since.
-    assert.equal(await heard(page), `A session of ${NOOR.name} answered this question.`);
+    assert.equal(await heard(page), "");
   });
 
   each("whoever presses with the mouse sees which line has the focus then, also where a button takes none", async (session, page, id) => {
@@ -568,13 +567,18 @@ for (const browser of BROWSERS) {
     await until(async () => (await has(page)).startsWith("a: ") && (await has(page)).includes(WINTER), "the other line");
     const isSeen = () => page.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle === "solid");
     assert.ok(await isSeen());
+    // Safari gives the page the focus and not the button: neither when it opens the window, nor when that closes.
+    const byMouse = (at: Locator) => at.evaluate((button) => (document.getElementById("main")!.focus(), (button as HTMLElement).click()));
     asks(session, `items/${id}`, { question: SPRING });
     const late = page.getByRole("button", { name: "Something new for you" });
     await late.waitFor();
-    // Safari gives the page the focus and not the button.
-    await late.evaluate((button) => (document.getElementById("main")!.focus(), (button as HTMLElement).click()));
+    await byMouse(late);
     await until(async () => (await has(page)).startsWith("a: ") && (await has(page)).includes(SPRING), "the line that came");
     assert.ok(await isSeen());
+    await byMouse(waits.getByRole("button", { name: `Answer: ${SPRING}` }));
+    await dialog(page).getByText("At noon").click();
+    await dialog(page).getByRole("button", { name: /^Answer/ }).click();
+    await until(async () => (await has(page)).startsWith("a: ") && (await has(page)).includes(WINTER), "the other line again");
   });
 
   each("whoever hears the page is told when what they were on goes with its work item, and not when they leave the page", async (session, page, id) => {
@@ -610,6 +614,23 @@ for (const browser of BROWSERS) {
     await page.goBack();
     await panel(page).getByText("Done since noon.").waitFor();
     assert.deepEqual(await page.evaluate("allSaid.slice(1).filter((said) => said.includes('gone'))"), []);
+  });
+
+  each("whoever went on to another work item in the panel hears nothing of the one before", async (session, page, id) => {
+    const other = session.some(({ id: its, stands, kind }) => its !== id && stands === "lists" && !kind).id;
+    const version = asks(session, `items/${id}`);
+    await session.open(`board/${other}`);
+    const goes = (to: string) => page.evaluate((path) => (history.pushState({}, "", path), dispatchEvent(new PopStateEvent("popstate"))), page.url().replace(/board.*/, `board/${to}`));
+    await goes(id);
+    await asked(page).getByRole("radio").first().focus();
+    await panel(page).evaluate((panel) => (panel.dataset.same = ""));
+    await page.goBack();
+    await asked(page).waitFor({ state: "detached" });
+    assert.ok(await panel(page).evaluate((panel) => "same" in panel.dataset), "the panel is the same one");
+    answers(session, id, version, "At midnight", NOOR.name);
+    elsewhere(session.board(), { do: "comment", id: other, text: "Later than that." });
+    await panel(page).getByText("Later than that.").waitFor();
+    assert.equal(await heard(page), "");
   });
 
   each("a question on a work item that somebody else answers gives the focus to the next one, and then to the work item", async (session, page, id) => {

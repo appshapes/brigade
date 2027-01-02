@@ -6,7 +6,6 @@ import type { Comment, Decision as Said, DecisionOption, Wait } from "../shapes.
 import { isSaidOf, type ActOn } from "../core/acts.ts";
 import { byVersion, isDecision, isOpen, outcomeOf, settling, type Decided } from "../core/decisions.ts";
 import { ofProject, onProject } from "../core/named.ts";
-import { hasEnded } from "../core/view.ts";
 import { dayOf, labelOf, requirementOf } from "../core/project.ts";
 import type { Shown } from "../core/store.ts";
 import { isOnePerson, personNow } from "../core/view.ts";
@@ -22,7 +21,7 @@ import { called, Face, numbered, signed, waitName, Who, Writer } from "./looks.t
 import { Marks } from "./marks.tsx";
 import { answerKeys, askKeys, decideKeys, withdrawKey, type Answering, type Asking, type Deciding, type NextOf } from "./stores.ts";
 import { useShown, useTeam, When } from "./team.tsx";
-import { useUi } from "./ui.tsx";
+import { useUi, useWhere } from "./ui.tsx";
 import { askable, askableOf, WhatFor, workFor } from "./waiting.tsx";
 
 export const isYou = (shown: Shown, id: string | undefined): boolean => id !== undefined && personNow(shown, id) === shown.you;
@@ -122,7 +121,7 @@ export function Decision({ one, all, on, isAsked = false, isFirst }: { one: Deci
         <div className={waits ? "stands waits" : "stands"}>
           <Icon is={waits ? "waits" : reads === "withdrawn" ? "back" : "check"} />{words}<span className="space" />
           {isOwn && reads === "open" && <button type="button" className="plain" aria-haspopup="dialog" onClick={(event) => ui.setOver({ is: "withdraw", id: on, version, at: atOf(event) })}>Withdraw the question</button>}
-          {can && <button type="button" className="plain" aria-haspopup="dialog" onClick={() => ui.setOver({ is: "answer", id: on, version })}>{waits ? "Answer it" : "Go on with your answer"}</button>}
+          {can && <ToAnswer open={() => ui.setOver({ is: "answer", id: on, version })} took={(place) => takes({ on, version, place })}>{waits ? "Answer it" : "Go on with your answer"}</ToAnswer>}
         </div>
       </div>
     );
@@ -140,6 +139,11 @@ export function Decision({ one, all, on, isAsked = false, isFirst }: { one: Deci
       {canBack && <div className="stands"><span className="space" /><button type="button" className="plain" onClick={({ currentTarget }) => (staysNear(nearOf(currentTarget)), act({ do: "take-back-decision", id: on, version }))}>Take it back</button></div>}
     </div>
   );
+}
+
+/** It goes when somebody else answers, and leaves the focus to the question. */
+function ToAnswer({ open, took, children }: { open: () => void; took: (place: HTMLElement | null) => void; children: ReactNode }) {
+  return <button ref={useStaysNear<HTMLButtonElement>(took)} type="button" className="plain" aria-haspopup="dialog" onClick={open}>{children}</button>;
 }
 
 // What it waits on once it is decided
@@ -441,17 +445,19 @@ function WhoTook({ on, version, place, say }: Taken & { say: (words: string) => 
   const question = all && byVersion(all, version)?.decision;
   const last = question && settling(question, all).at(-1);
   const item = onProject(on) ? undefined : shown.byId.get(on);
-  const isOver = question?.reads === "withdrawn" || (!!all && !question) || (!onProject(on) && (!item || hasEnded(item)));
+  const isOver = question?.reads === "withdrawn" || (!!all && !question) || (!onProject(on) && (!item || item.stands !== "lists"));
   const words = last ? (isYou(shown, last.by_id) ? "" : `${last.session ? "A session of " : ""}${last.by ? signed(shown, last.by, last.by_id, called(shown, last.by), last.theirs) : "Somebody"} answered this question.`)
     : isOver ? "What you were on is gone." : undefined;
-  // What they do themselves, and a page or a panel that they left, is no news to them.
+  // What they do themselves, and a page or a panel that they left, is no news to them. The panel is the same one for what comes next in it.
+  const { item: beside } = useWhere();
+  const isLeft = !place?.isConnected || (place.matches(".beside") && (beside === undefined || store.now(beside) !== store.now(on)));
   const isTheirs = store.isSending(on);
   const isOut = useRef(false);
   useEffect(() => {
-    isOut.current ||= isTheirs || !place?.isConnected;
+    isOut.current ||= isTheirs || isLeft;
     if (words && !isOut.current) say(words);
     isOut.current ||= words !== undefined;
-  }, [words, isTheirs]);
+  }, [words, isTheirs, isLeft]);
   return null;
 }
 

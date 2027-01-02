@@ -57,6 +57,8 @@ export function goTo(to: HTMLElement | null | undefined, from?: Near): void {
     // Letters act on it from now on, so it is seen which one it is, also by whoever pressed with the mouse.
     show(to);
   }
+  // Once they go on, what became of what they were on is no news any more.
+  to.addEventListener("blur", () => takes(undefined), { once: true });
   if (from?.line?.contains(to)) return;
   const at = performance.now();
   const onKey = (event: KeyboardEvent) => {
@@ -79,12 +81,15 @@ export function takes(is: Taken | undefined): void {
 }
 export const useTaken = (): (Taken & { nth: number }) | undefined => useSyncExternalStore((hears) => (hearing.add(hears), () => hearing.delete(hears)), () => taken);
 
-/** `isOnPage`: the page itself had the focus when they pressed, as in Safari, which gives a button none. */
+/** Whether a press leaves the focus with the page: Safari gives a button none, and a window that closes gives it back to the page then. */
+const leavesItToThePage = (): boolean => !!document.activeElement?.closest("dialog") || document.activeElement === theMain();
+
+/** `isOnPage`: what they pressed leaves the focus with the page itself. */
 type Move = { from?: Near | undefined; to: () => HTMLElement | null | undefined; isBehind: boolean; isOnPage?: boolean };
 let moves: Move[] = [];
 /**
  * Gives the focus on once the page is drawn, when nothing has it. Before a late frame several can ask: what the person did last
- * decides. What went behind a window (`isBehind`) counts only when nobody else asks, because whoever closed that window did something
+ * decides. What went behind a window (`isBehind`) counts only when nobody else knows a place, because whoever closed that window did something
  * else since. Of several of those it is the first: others had them go, and nobody here went from one to the next.
  */
 function whenDrawn(move: Move): void {
@@ -93,9 +98,9 @@ function whenDrawn(move: Move): void {
     const all = moves;
     moves = [];
     const at = document.activeElement;
-    if (at && at !== document.body && !(at === theMain() && all.at(-1)!.isOnPage)) return;
+    if (at && at !== document.body && !(at === theMain() && all.some(({ isOnPage }) => isOnPage))) return;
     const own = all.filter(({ isBehind }) => !isBehind).reverse();
-    for (const { from, to } of own.length > 0 ? own : all) {
+    for (const { from, to } of [...own, ...all.filter(({ isBehind }) => isBehind)]) {
       const place = to();
       if (place) return goTo(place, from);
     }
@@ -108,7 +113,13 @@ export function staysNear(near: Near | undefined): void {
   // It may stand among others by now.
   takes(undefined);
   const from = near?.line?.isConnected ? { ...nearOf(near.line), holds: near.holds } : near;
-  whenDrawn({ from, to: () => from && nearest(from), isBehind: false, isOnPage: document.activeElement === theMain() });
+  whenDrawn({
+    from,
+    // A window that was opened with the focus on the page does not know from where: what it was opened from does.
+    to: () => (from && (from.line || from.holds.length > 0) ? nearest(from) : undefined),
+    isBehind: false,
+    isOnPage: leavesItToThePage(),
+  });
 }
 
 /** For a button that brings something and goes: the focus goes to the first line that was not there before. */
@@ -121,7 +132,7 @@ export function goesToWhatComes(): void {
       return first && titleOf(first);
     },
     isBehind: false,
-    isOnPage: document.activeElement === theMain(),
+    isOnPage: leavesItToThePage(),
   });
 }
 

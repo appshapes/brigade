@@ -1407,6 +1407,24 @@ for (const browser of BROWSERS) {
     assert.equal(await at(), two);
   });
 
+  each("a question on a requirement and on a project keeps the focus when somebody else answers it", async (session, page) => {
+    const you = session.board().people[0]!.id;
+    for (const [on, field] of [[`requirements/${requirement(4)}`, "Who may book?"], [`projects/${LANTERN}`, "Who may sail?"]] as const) {
+      theirs(session, { do: "add-decision", in: on, question: field, of: { person_id: you } });
+      await session.open(AT);
+      const one = page.locator(".comment").filter({ hasText: field });
+      const opens = on.startsWith("req") ? row(page, 4).getByRole("button", { name: new RegExp(field.slice(0, -1)) }) : page.getByRole("button", { name: /comment/i }).first();
+      if (!(await one.first().isVisible())) await opens.click();
+      const answer = one.getByRole("button", { name: "Answer it" });
+      await answer.focus();
+      const version = (await one.getAttribute("data-version"))!;
+      theirs(session, { do: "answer-decision", in: on, version, answer: "Anybody." });
+      await answer.waitFor({ state: "detached" });
+      await until(() => page.evaluate((version) => (document.activeElement as HTMLElement).dataset.version === version, version), `the focus on the question of ${on}`);
+      await until(async () => (await page.locator("p.said[role=status]").allTextContents()).join("").includes("answered this question."), "who it was");
+    }
+  });
+
   each("a key that is held presses nothing behind the dialog that it closed, and writes nothing in the one that it opened", async (session, page) => {
     const hold = async () => {
       for (let nth = 0; nth < 5; nth++) await page.keyboard.down("Enter");
