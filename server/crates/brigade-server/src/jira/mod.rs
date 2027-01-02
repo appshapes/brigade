@@ -352,15 +352,15 @@ impl Jira {
         Ok(types)
     }
 
-    /// The type that new work gets in a space until an owner says another: a task, where somebody from here can make one. None for a space
-    /// without any.
+    /// The type that new work gets in a space until an owner says another: a task, where somebody from here can make one with nothing but what
+    /// stands here. An owner chooses elsewhere.
     ///
     /// # Errors
     /// Why Jira did not say.
     pub async fn proposes(&self, space: &str) -> Result<Option<String>, Trouble> {
         let types = self.types(space.parse().map_err(|_| Trouble::Gone)?).await?;
-        let best = { types.iter() }.min_by_key(|(_, name, wants)| (!wants.is_empty(), name != "Task"));
-        Ok(best.map(|(id, ..)| id.to_string()))
+        let task = { types.iter() }.find(|(_, name, wants)| wants.is_empty() && name == "Task");
+        Ok(task.map(|(id, ..)| id.to_string()))
     }
 
     /// What new work can become in a space, for the page where an owner says it. What the account may do there is asked beside it, because an admin

@@ -219,7 +219,7 @@ export const isUnclear = ({ why, goes_to_at: then }: Pick<StaysHere, "why" | "go
 
 /** What the page says once for all that wait for the tool's answer. */
 export const waitSaid = (n: number, t = TRELLO): string =>
-  `${count(n)} work items ${t === TRELLO ? "wait for their cards. Trello has not answered yet. They come" : "are on their way to Jira. It has not answered yet. They are there"} after that, mostly within a few minutes.`;
+  `${count(n)} work items ${t === TRELLO ? "wait for their cards. Trello has not answered yet. They come" : "are on their way to Jira, which has not answered yet. They are there"} after that, mostly within a few minutes.`;
 const unread = (t: Tells): string => `Brigade’s server cannot read its own list of the ${t.card}s it asked for. Please tell whoever runs the server. The reason is in its log.`;
 /** What it says once for all that get no card because of a fault of the server's own. */
 export const unreadSaid = (n: number, t = TRELLO): string => {
@@ -268,7 +268,7 @@ function staysInJira({ why, field, from, to, asks = [], kind, says, on }: Stay, 
   const within = `It is tried again within ${hours > 1 ? `${count(hours)} hours` : "the hour"}`;
   const again = `${within}, and sooner when somebody changes it there.`;
   const what = field && `Its ${field === "title" ? "title" : "description"}`;
-  const look = "Look there first: a work item that is there comes here as one of its own. If there is none, put this there.";
+  const look = "Look there first: if it is there, it comes here as a work item of its own. If it is not, put this one there.";
   const said = says ? `, and says: ${quoted(says)}` : "";
   switch (why) {
     case "no_way": return `${isIn}, and Jira has no step from there to ${quoted(to)}. Somebody can move it on step by step in Jira, or back here.`;
@@ -290,8 +290,8 @@ function staysInJira({ why, field, from, to, asks = [], kind, says, on }: Stay, 
     case "unread": return `It cannot go to Jira now: ${unread(tellsOf({ tool: "jira" }))} Once that is put right, this goes on by itself.`;
     case "unclear": return `Jira’s answer was lost, so it is not known whether this is in ${on || board}. ${look}`;
     case "not_made": return `It is not in ${on || board} yet, and Brigade does not know why. ${look}`;
-    case "no_card": return `It does not go to ${board}, because the type of work that was chosen for new work is not there any more. An owner of the team can choose another one on the page Jira.`;
-    case "full": return "It can take no more changes, so it does not go to Jira.";
+    case "no_card": return `The type that was chosen for new work is not in ${board} any more. An owner of the team can choose another one on the page Jira.`;
+    case "full": return "It can take no more changes.";
     default: return "It is another in Jira.";
   }
 }

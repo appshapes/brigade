@@ -140,7 +140,7 @@ function NewWork({ board, isYours }: { board: BoardFollowed; isYours: boolean })
 /** What type of work new work becomes there. Only an owner can `pick` another one. */
 function Becomes({ board, type, waits, pick }: { board: BoardFollowed; type: NewAs | undefined; waits: boolean; pick: ((to: NewAs) => void) | undefined }) {
   // After a start the server has not read yet what it is called there.
-  const is = <span className="cut">{type?.name ? aKind(type.name) : type ? "the type that was chosen" : "nothing yet"}</span>;
+  const is = <span className="cut">{type?.name ? aKind(type.name) : type ? "the type that was chosen" : "not chosen yet"}</span>;
   return (
     <ul className="who-is-who">
       <li>

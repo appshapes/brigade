@@ -1400,6 +1400,7 @@ impl Follower {
         kept.left_alone
             .retain(|card| !look.is_whole && !read.contains(card.as_str()));
         kept.left_alone.extend(left_alone);
+        // shortcut: of an ended one the first reading after a start has no history, so a text that ours replaced there stays unseen; read it if that is ever met.
         kept.went.texts.retain(|card| !read.contains(card.as_str()));
         // Where more cards went than one look asks for, the next minute goes on, and it is not in step before.
         let is_all = unsure == 0;
