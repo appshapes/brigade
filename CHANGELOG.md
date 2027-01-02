@@ -14,6 +14,20 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 
 **Who must act**
 
+- **Team Member:** nothing; the plugin did not change, so no update is needed.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+### Server and app
+
+#### Fixed
+
+- **The keyboard's focus stays near where it was when its line goes** (work item 937). When you answer a question on Home, or somebody else does, the focus goes to the same line, or else to the next one, and it is seen where it is. A second press of Enter right after that opens nothing there. "Something new for you" takes you to the first line that came. On Home and on a project's page, when you close a work item whose line is gone meanwhile, the focus goes to the line that stood beside it. A screen reader says who answered a question that had your focus, or that it is gone.
+
+## [0.79.0] — 2027-01-02
+
+**Who must act**
+
 - **Team Member:** nothing, unless your team brings its space from Jira and has **Files** on: then update the plugin before the files come. An older one still shows the name of a file that is gone in Jira.
 - **Team Admin:** if your team has **Files** on and brings its space from Jira, the space's files come too, a day after you or another owner saw the notice on Home. Press **Leave them in Jira** there if they are to stay. Have the members update their plugin before that: an older one still shows the name of a file that is gone in Jira
   ([Its files](https://github.com/appshapes/brigade/blob/master/docs/team-admin/configure/features-in-trial.md#its-files)).
@@ -23,7 +37,7 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
   ([Let changes go to Jira](https://github.com/appshapes/brigade/blob/master/docs/team-admin/configure/features-in-trial.md#let-changes-go-to-jira)).
 - **Project Owner:** if no team is to change anything in your Jira, see before the update that the server's id may only read: `brigade-server --check-jira` says it, that of 0.78.0 too. With one that may write, an owner of a team can let changes go to their space from the update on. If you change to one that may only read later, an owner's yes waits and does not end: once an id that may write is back, all that waited goes to Jira at once, of every such team and with Jira's mail for each change. To end it, an owner of each team stops it on the page **Jira**
   ([Let changes go to Jira](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/jira.md#let-changes-go-to-jira)).
-  If you went back from 0.78.0 to 0.77.0 and waited for this release, you can update now, and put the part `jira` back into the app's file. Each team whose space comes from Jira then lets go of it once and brings it again. If you go back to 0.78.0 later: while it runs, a file that is deleted in Jira, or closed to some there, stays open here to the whole team, and the names of files that went before are shown again. The next update puts both right
+  If you went back from 0.78.0 to 0.77.0 and waited for this release, you can update now, and put the part `jira` back into the app's file. Each team whose space comes from Jira then lets go of it once and brings it again. If you go back to 0.78.0 later: while it runs, a file that is deleted in Jira, or closed to some there, stays open here to the whole team, and the names of files that went before are shown again. The next update puts both right. After it, each team that lets changes go to Jira chooses again, on the page **Jira**, to which status ended work goes and what new work becomes there: 0.78.0 forgets both, and until then those two wait
   ([Update it](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#update-it)).
 
 ### Plugin
@@ -59,7 +73,6 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 #### Fixed
 
 - **What you wrote and did not send is gone when you sign out, also when the server's answer is lost** (work item 935). The app said "You are signed out" and kept such a text, on the page of another tab and in the browser for up to 30 days. Now it goes in every tab, and at the latest when the app is opened again there, also when you close the tab right after the press. When you turn out to be signed in still, it stays.
-- **The keyboard's focus stays near where it was when its line goes** (work item 937). When you answer a question on Home, or somebody else does, the focus goes to the same line, or else to the next one, and it is seen where it is. A second press of Enter right after that opens nothing there. "Something new for you" takes you to the first line that came. On Home and on a project's page, when you close a work item whose line is gone meanwhile, the focus goes to the line that stood beside it. A screen reader says who answered a question that had your focus, or that it is gone.
 - **Work that is moved to a board on its way goes on** (work item 839). A card that somebody moved on Trello to another board, while your team was just bringing that one, ended here and was opened again a little later. It goes on now, and is the other board's once that is here. The same holds for the spaces of Jira.
 - **What you type in a field the moment it appears stays there** (work item 827): the name of a list on the page Lists went back to the old one, and the words of a search left the box while the page's address kept them, when the first letters came before the page had quite finished.
 - **A list stays where it is when you press an arrow key right after scrolling** (work item 827), or close what you had opened in it, and so does a column of the board. On a machine that is slow to draw, it went back by the last step of the scroll. In Chrome a key that came at once after a list had scrolled by itself could also leave the row with the focus cut off or out of sight.
