@@ -30,7 +30,7 @@ use crate::app::filed::Going;
 use crate::engine::AtWork;
 use crate::note::now;
 use crate::outbound::Takes;
-use crate::tool::{NotDone, There};
+use crate::tool::{Alone, NotDone, There};
 use crate::trello::Trouble;
 use crate::trello::looks::{Bar, Look, Pulse, What};
 
@@ -204,7 +204,7 @@ impl Jira {
         Ok(pulses.collect())
     }
 
-    /// Looks at a space, all of it, or what was changed since and where the rest stands.
+    /// Looks at a space, all of it, or what was changed since and where the rest stands: [`There::alone`] settled which.
     async fn looked(&self, of: &AtWork, since: Moment, what: What) -> Result<Look, Trouble> {
         let id: Id = of.board.parse().map_err(|_| Trouble::Gone)?;
         let site = self.calls.id_of_site().await?;
@@ -212,23 +212,17 @@ impl Jira {
             return Err(Trouble::Gone);
         }
         let key = (of.team_ref.clone(), id);
-        let (settled, mut at) = (settled(of, None), instant(now()));
+        let (settled, at) = (settled(of, None), instant(now()));
         let had = {
             let mut all = self.spaces();
             let its = all.its.entry(key.clone()).or_default();
             its.has_versions = of.followed.space.as_ref().is_some_and(|space| space.versions);
-            // Nobody else looks at it meanwhile, and after an error that leaves it half read it is read whole. After a break the search has
-            // what was changed since, however long it was.
-            its.is_taken |= what != What::Whole;
-            let is_known = its.is_taken && its.whole.is_some_and(|at| at.elapsed() < WHOLE_EVERY);
-            its.kept.take().filter(|_| what != What::Whole || is_known)
+            // Nobody else looks at it meanwhile, and after an error that leaves it half read it is read whole.
+            its.kept.take()
         };
         let is_whole = had.is_none();
         let (space, kept, are_all) = match had {
             None => {
-                let _one = self.whole.lock().await;
-                // It can have waited for others.
-                at = instant(now());
                 let whole = reading::whole(&self.calls, id, &settled, at, &AtomicUsize::new(0)).await?;
                 let of = settled.clone();
                 let read = tokio::task::spawn_blocking(move || whole.space(&of, at));
@@ -333,6 +327,28 @@ impl There for Jira {
     /// It does not say: no owner decided that anybody may be told of a space that nobody brought.
     async fn later(&self, _: &str, _: &str) -> Result<Option<Vec<Named>>, Trouble> {
         Ok(None)
+    }
+
+    /// What is known of a space that is to be read whole goes first, so that the look reads it whole and no other does.
+    async fn alone(&self, of: &AtWork, what: &What) -> Option<Alone<'_>> {
+        let id: Id = of.board.parse().ok()?;
+        let is_known = {
+            let mut all = self.spaces();
+            let its = all.its.entry((of.team_ref.clone(), id)).or_default();
+            let is_whole = *what == What::Whole;
+            // After a break the search has what was changed since, however long it was.
+            its.is_taken |= !is_whole;
+            let is_known = its.is_taken && its.whole.is_some_and(|at| at.elapsed() < WHOLE_EVERY);
+            if is_whole && !is_known {
+                its.kept = None;
+            }
+            its.kept.is_some()
+        };
+        if is_known {
+            None
+        } else {
+            Some(Self::alone(self).await)
+        }
     }
 
     /// Jira does not say that the account was let in anew. A space that could not be opened for a while waits for its owner all the same.

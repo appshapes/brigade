@@ -777,11 +777,15 @@ impl Kept {
             let how = match rows.get(id) {
                 // Jira does not say whether it was deleted.
                 None => How::Unreadable,
+                // It is in a space of the team and goes on, and only some may read it there.
+                Some(row) if row.fields.level.is_some() && others.contains_key(&row.fields.project.id) => {
+                    How::ForSome
+                }
                 Some(row) if !self.space.has(row) => {
                     // It goes on there as work that everybody may read. The name of a space that gave no code is not ours to tell.
-                    let is_work = row.fields.level.is_none() && row.fields.is.level < 1;
                     let space = others.get_key_value(&row.fields.project.id);
-                    to = { space.filter(|_| is_work) }.map(|(space, name)| (space.clone(), name.clone()));
+                    let space = space.filter(|_| row.fields.is.level < 1);
+                    to = space.map(|(space, name)| (space.clone(), name.clone()));
                     How::Moved
                 }
                 Some(row) if row.fields.level.is_some() => How::ForSome,

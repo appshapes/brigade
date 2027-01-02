@@ -40,6 +40,7 @@ use crate::engine::AtWork;
 use crate::gateway::config::Secret;
 use crate::note::now;
 use crate::readings::Readings;
+use crate::tool::Alone;
 use crate::trello::looks::Bar;
 use crate::trello::{Looked, Reading, Together, Trouble, new_word};
 
@@ -149,8 +150,8 @@ pub struct Jira {
     readings: Arc<Readings>,
     /// What is known of the spaces that are followed.
     spaces: Mutex<there::Spaces>,
-    /// Held while a followed space is read whole and taken apart, so that no two are in memory at once, of whatever teams. Nobody waits at a
-    /// page for that: what is read for one has [`Readings`]' own places.
+    /// Held while a followed space is read whole and taken apart, so that no two are in memory at once, of whatever teams ([`Self::alone`]).
+    /// Nobody waits at a page for that: what is read for one has [`Readings`]' own places.
     whole: tokio::sync::Mutex<()>,
 }
 
@@ -524,13 +525,17 @@ impl Jira {
     }
 
     /// Reads a space that a team follows already, as its owner settled it: that it is the team's was shown when it was brought. `copied` has the
-    /// keys at the front of what is here.
+    /// keys at the front of what is here. Whoever asks has the [turn](Self::alone).
     ///
     /// # Errors
     /// What Jira did not answer, and a space that is not there any more, or not on the site it was brought from.
     pub async fn read_on(&self, of: &AtWork, copied: BTreeSet<String>) -> Result<Arc<Reading>, Trouble> {
-        let _one = self.whole.lock().await;
         self.read_as_settled(of, None, copied).await
+    }
+
+    /// Waits until no other followed space is read whole.
+    pub async fn alone(&self) -> Alone<'_> {
+        self.whole.lock().await
     }
 
     /// The same for an owner who waits for it at a page. After `most` it says that it is not read yet, and reads on.
@@ -551,14 +556,15 @@ impl Jira {
         looked.map_err(|trouble| trouble.error(JIRA))
     }
 
-    /// What was finished in such a space by now: all of it in part, or, where `issues` names some, those alone and whole.
+    /// What was finished in such a space by now: all of it in part, or, where `issues` names some, those alone and whole. It waits for its
+    /// [turn](Self::alone) itself, because whoever asks has no place meanwhile.
     ///
     /// shortcut: the rows of the space are read anew for each few of them. Keep them over the few once a large space is slow to come.
     ///
     /// # Errors
     /// As above.
     pub async fn archive(&self, of: &AtWork, issues: Option<&[String]>) -> Result<Source, Trouble> {
-        let _one = self.whole.lock().await;
+        let _alone = self.alone().await;
         let whole = issues.unwrap_or_default().iter().cloned().collect();
         let reading = self.read_as_settled(of, Some(whole), BTreeSet::new()).await?;
         let mut source = Source::clone(&reading.source);

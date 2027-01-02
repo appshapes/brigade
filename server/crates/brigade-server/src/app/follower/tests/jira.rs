@@ -28,6 +28,10 @@ mod writes;
 struct Served(Arc<Jira>);
 
 impl Reads for Served {
+    async fn alone(&self, _: &AtWork) -> Option<crate::tool::Alone<'_>> {
+        Some(self.0.alone().await)
+    }
+
     async fn read(&self, of: &AtWork, copied: BTreeSet<String>) -> Result<Arc<Reading>, Held> {
         self.0.read_on(of, copied).await.map_err(Held::By)
     }

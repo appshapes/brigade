@@ -17,13 +17,25 @@ impl Space {
 
     /// The team's owner brings PIER as well.
     async fn another(&self) {
+        self.presses_for_another().await;
+        assert_eq!(self.rig.works(&self.other(), &self.served()).await, None);
+    }
+
+    /// The same up to the press: it is on its way.
+    async fn presses_for_another(&self) {
         self.shows(PIER, "PIER").await;
         let reading = self.looked_at(&self.other()).await;
         self.rig
             .brings_of(reading, Answers::default(), None)
             .await
             .unwrap();
-        assert_eq!(self.rig.works(&self.other(), &self.served()).await, None);
+    }
+
+    /// An issue of the first space goes to the second one, where it stands on a list that is there.
+    fn goes_over(&self, from: &str, to: &str) {
+        let status = self.at.fields(PIER, "PIER-6")["status"].clone();
+        self.at.moves_away(0, from, (PIER, to));
+        self.at.edit(PIER, to, |fields| fields["status"] = status.clone());
     }
 
     fn other(&self) -> String {
@@ -78,12 +90,8 @@ async fn two_spaces_with_equal_numbers_are_on_one_board() {
 async fn an_issue_that_goes_to_another_space_of_the_team_stays_one_work_item() {
     let space = Space::and_another("goes-over").await;
     let before = space.of_issue("1004105").await;
-    let status = space.at.fields(PIER, "PIER-6")["status"].clone();
     // The space that it goes to says so at once, and the one that it left does not.
-    space.at.moves_away(0, "QUAY-5", (PIER, "PIER-41"));
-    space
-        .at
-        .edit(PIER, "PIER-41", |fields| fields["status"] = status.clone());
+    space.goes_over("QUAY-5", "PIER-41");
     space.after(1).await;
     let after = space.of_issue("1004105").await;
     assert_eq!(after.len(), 1, "{after:?}");
@@ -153,4 +161,126 @@ async fn no_two_spaces_are_read_whole_at_once() {
     assert!(of.len() > 4, "{of:?}");
     of.dedup();
     assert_eq!(of.len(), 2, "one was begun before the other was through: {of:?}");
+}
+
+/// What waits for the one reading of a whole space keeps none of the places at which the boards of all teams are worked on, and what was changed
+/// meanwhile is as old as it is.
+#[tokio::test]
+async fn whoever_waits_to_read_a_space_keeps_no_other_team_waiting() {
+    let space = Space::and_another("waits").await;
+    let time = Duration::from_secs((24 * 60 + 1) * 60);
+    there(&space.with.trello, time);
+    time_passes(&space.follower, time);
+    let turn = space.with.trello.alone().await;
+    let stopping = space.stopping.subscribe();
+    let looks = space.follower.pass(&space.with, true, &stopping).await;
+    tokio::time::sleep(Duration::from_millis(1_100)).await;
+    let places = async {
+        let mut all = Vec::new();
+        for _ in 0..crate::app::arrivals::AT_ONCE {
+            all.push(space.with.arrivals.place().await);
+        }
+        all
+    };
+    let places = tokio::time::timeout(Duration::from_secs(10), places).await;
+    drop(places.expect("every place is free"));
+    let waiting = looks.iter().filter(|look| !look.is_finished()).count();
+    assert_eq!(waiting, 2, "both wait");
+    let edited = crate::note::now();
+    space.at.edit(0, "QUAY-5", |fields| {
+        fields["summary"] = json!("Changed while it waited");
+    });
+    drop(turn);
+    for look in looks {
+        look.await.unwrap();
+    }
+    let item = space.of_issue("1004105").await.remove(0);
+    assert_eq!(item["title"], "Changed while it waited");
+    let said = item["history"].as_array().unwrap().last().unwrap()["at"].clone();
+    let edited = edited.rfc3339();
+    assert!(
+        said.as_str().unwrap() >= edited.as_str(),
+        "{said} is before {edited}"
+    );
+}
+
+/// The same of a space on its way.
+#[tokio::test]
+async fn a_space_on_its_way_waits_without_a_place() {
+    let space = Space::new("waits-to-come").await;
+    space.looks().await;
+    space.presses_for_another().await;
+    // As after a start: what its owner looked at is not kept.
+    space.with.arrivals.forgets_what_was_given();
+    let turn = space.with.trello.alone().await;
+    let (other, served) = (space.other(), space.served());
+    let works = space.rig.works(&other, &served);
+    let meanwhile = async {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let mut places = Vec::new();
+        for _ in 0..crate::app::arrivals::AT_ONCE {
+            places.push(space.with.arrivals.place().await);
+        }
+        let is_here = space.of_issue("1005106").await.len();
+        drop((places, turn));
+        is_here
+    };
+    let both = async { tokio::join!(works, meanwhile) };
+    let both = tokio::time::timeout(Duration::from_secs(20), both).await;
+    assert_eq!(both.expect("every place is free"), (None, 0));
+    assert_eq!(space.of_issue("1005106").await.len(), 1);
+}
+
+/// It goes to a space that is on its way: it goes on, and is that one's once it is here.
+#[tokio::test]
+async fn an_issue_that_goes_to_a_space_on_its_way_never_ends() {
+    let space = Space::new("goes-ahead").await;
+    space.looks().await;
+    let before = space.of_issue("1004105").await.remove(0);
+    space.presses_for_another().await;
+    space.goes_over("QUAY-5", "PIER-41");
+    space.after(61).await;
+    let between = space.of_issue("1004105").await.remove(0);
+    assert_eq!(
+        (&between["state"], is_at(&between)[3]),
+        (&json!("open"), "open"),
+        "{between}"
+    );
+    assert_eq!(space.rig.works(&space.other(), &space.served()).await, None);
+    space.after(1).await;
+    space.after(5).await;
+    let all = space.of_issue("1004105").await;
+    let [after] = &all[..] else { panic!("{all:?}") };
+    assert_eq!(after["id"], before["id"]);
+    assert_eq!(is_at(after), ["PIER-41", "Pier desk", "In Progress", "open"]);
+    let history = after["history"].to_string();
+    assert!(
+        !history.contains("closed") && !history.contains("reopened"),
+        "{history}"
+    );
+}
+
+/// It goes to another space of the team where only some may read it. That is what is said of it, and it goes on. Once all may, it is there.
+#[tokio::test]
+async fn an_issue_that_only_some_may_read_in_its_new_space_does_not_end() {
+    let space = Space::and_another("for-some").await;
+    space.goes_over("QUAY-5", "PIER-41");
+    let level = |level: Value| {
+        space
+            .at
+            .edit(PIER, "PIER-41", |fields| fields["security"] = level.clone());
+    };
+    level(json!({"id": "1", "name": "Staff"}));
+    space.after(61).await;
+    space.after(5).await;
+    let item = space.of_issue("1004105").await.remove(0);
+    assert_eq!(item["state"], "open", "{item}");
+    assert_eq!(item["elsewhere"]["gone"], "for some", "{item}");
+    assert!(!item.to_string().contains("PIER-41"), "{item}");
+    level(Value::Null);
+    space.after(61).await;
+    space.after(5).await;
+    let all = space.of_issue("1004105").await;
+    assert_eq!(all.len(), 1, "{all:?}");
+    assert_eq!(is_at(&all[0]), ["PIER-41", "Pier desk", "In Progress", "open"]);
 }

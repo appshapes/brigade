@@ -75,7 +75,7 @@ use crate::jira::{Here, Jira};
 use crate::note::{note, now};
 use crate::outbound::Outbound;
 use crate::store::Store;
-use crate::tool::{self, There};
+use crate::tool::{self, Alone, There};
 use crate::trello::hooks;
 use crate::trello::{Asking, Follows, Looked, Reading, Together, Trello, Trouble, not_seen};
 
@@ -317,6 +317,10 @@ impl App {
 
 /// A board that a team follows is read with nobody at a page: that it is the team's was shown when it was brought.
 impl Reads for App {
+    async fn alone(&self, of: &AtWork) -> Option<Alone<'_>> {
+        Some(self.jira_for(of)?.alone().await)
+    }
+
     async fn read(&self, of: &AtWork, copied: BTreeSet<String>) -> Result<Arc<Reading>, Held> {
         if let Some(jira) = self.jira_for(of) {
             return jira.read_on(of, copied).await.map_err(Held::By);

@@ -296,7 +296,6 @@ fn a_team_follows_one_workspace_until_the_last_board_of_it_is_gone() {
     rig.done();
 }
 
-/// Each tool has a switch of its own, and a team follows one tool at a time.
 /// A team follows ten spaces of Jira at most, each of which came by a press of its own. One of them that is brought again is none more, and for
 /// one that it lets go of another can come.
 #[test]
@@ -331,6 +330,7 @@ fn a_team_follows_ten_spaces_of_jira_and_no_more() {
     rig.brings("dana", &more).unwrap();
 }
 
+/// Each tool has a switch of its own, and a team follows one tool at a time.
 #[test]
 fn a_team_follows_one_tool_and_each_has_its_own_switch() {
     let (mut rig, ..) = Rig::with_trello();
