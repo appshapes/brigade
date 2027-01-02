@@ -137,6 +137,8 @@ pub struct There {
     /// What a new issue wants filled in beside its title, by its name, and whom it is given to when nobody says it.
     pub wants: Option<&'static str>,
     pub gives_to: Option<&'static str>,
+    /// Where the next issues are that the account makes, once it has the answer: in that space by now, or in none. The first one first.
+    pub leaves: Vec<Option<usize>>,
     /// So many more searches do not find what the account made.
     pub finds_late: usize,
     /// What somebody writes into an issue in the moment before the next title or text from here is taken, one after the other.
@@ -796,13 +798,10 @@ impl There {
         let minutes: Option<u64> = jql
             .split_once("updated >= -")
             .map(|(_, rest)| rest.split_once('m').unwrap().0.parse().unwrap());
-        // The search learns late of what was just made, but for those that it is told of.
-        let told_of = asked["reconcileIssues"].as_array().cloned().unwrap_or_default();
-        assert!(told_of.len() <= 50, "Jira refuses more of them");
+        // The search learns late of what was just made.
         let is_late = |id: &str| {
             let made = space.made.iter().find(|(made, ..)| made == id);
             made.is_some_and(|(.., at)| at.elapsed().as_secs() < 2)
-                && !told_of.contains(&json!(id.parse::<u64>().unwrap()))
         };
         let is_asked_for = |issue: &&Value| {
             let id = issue["id"].as_str().unwrap();
@@ -878,13 +877,14 @@ impl There {
         let of =
             { space.statuses.as_array().unwrap().iter() }.find(|one| one["id"] == fields["issuetype"]["id"]);
         let of = of.unwrap().clone();
-        let mut ids =
-            { space.issues.iter() }.map(|issue| issue["id"].as_str().unwrap().parse::<u64>().unwrap());
-        let id = (ids.by_ref().max().unwrap() + 1).to_string();
+        // An id is never another issue's, also once its own is gone.
+        let ids = { space.issues.iter() }.map(|issue| issue["id"].as_str().unwrap());
+        let ids = ids.chain(space.made.iter().map(|(made, ..)| made.as_str()));
+        let id = (ids.map(|id| id.parse::<u64>().unwrap()).max().unwrap() + 1).to_string();
         let key = format!(
             "{}-{}",
             space.about["key"].as_str().unwrap(),
-            500 + space.issues.len()
+            500 + space.issues.len() + space.made.len()
         );
         let last = space.issues.iter().map(rank_of).max().unwrap();
         // It has all the fields that the others have, and nothing in them.
@@ -923,6 +923,16 @@ impl There {
             .made
             .push((id.clone(), property["value"].clone(), Instant::now()));
         space.has_changed(1);
+        if !self.leaves.is_empty() {
+            let mut issue = space.issues.remove(0);
+            space.has_changed(-1);
+            if let Some(to) = self.leaves.remove(0) {
+                let about = &self.spaces[to].about;
+                issue["fields"]["project"] =
+                    json!({"id": about["id"], "key": about["key"], "name": about["name"]});
+                self.spaces[to].issues.insert(0, issue);
+            }
+        }
         if self.loses > 0 {
             self.loses -= 1;
             return Said::lost();

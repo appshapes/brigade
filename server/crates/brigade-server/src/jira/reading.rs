@@ -372,18 +372,13 @@ impl Reads<'_> {
         &mut self,
         kept: &mut Kept,
         (minutes, are_all, were_read): (u64, impl FnOnce(bool) -> bool, impl FnOnce()),
-        (going_there, seen): (&BTreeSet<String>, Moment),
+        (going_there, seen, others): (&BTreeSet<String>, Moment, &BTreeMap<String, String>),
         (settled, at): (&Settled, Moment),
     ) -> Result<(SourceBoard, bool), Trouble> {
         let (mut whole, _) = self.begun().await?;
         whole.seen = seen;
         let space = self.space;
-        // Those that the server made right before are not known yet.
-        let made = going_there.iter().filter(|issue| !kept.has(issue));
-        let made: Vec<Id> = made.filter_map(|issue| issue.parse().ok()).collect();
-        whole.rows = self
-            .rows(|next| asks::changed(space, minutes, &made, next))
-            .await?;
+        whole.rows = self.rows(|next| asks::changed(space, minutes, next)).await?;
         whole.read(|answered| kept.takes(answered, false).ok())?;
         // One that came in the same minute is counted, and one that is no more is known still.
         let are_all = are_all(kept.misses());
@@ -392,8 +387,12 @@ impl Reads<'_> {
             whole.read(|answered| kept.takes(answered, true).ok())?;
             were_read();
         }
+        // The search learns some seconds late of what the server made right before, and that can have left the space already.
+        let unknown = going_there.iter().filter(|issue| !kept.has(issue));
+        let unknown: Vec<String> = unknown.cloned().collect();
+        let mut gone = self.went(kept, &unknown, others).await?;
         let missing = kept.epics_missing(settled);
-        let mut is_gone = false;
+        let mut is_gone = !gone.is_empty();
         for some in missing.chunks(MOST_ISSUES) {
             let ids: Result<Vec<Id>, _> = some.iter().map(|id| id.parse()).collect();
             let ask = asks::rows_of(&ids.map_err(|_| Trouble::Unread)?);
@@ -405,7 +404,7 @@ impl Reads<'_> {
                 .flatten()
                 .ok_or(Trouble::Unread)?;
         }
-        // When the account was put out of the space meanwhile, every epic of it seems to be gone.
+        // When the account was put out of the space meanwhile, every issue of it seems to be gone.
         if is_gone {
             self.counted().await?;
         }
@@ -414,6 +413,7 @@ impl Reads<'_> {
         self.wanted(wanted, going_there, &mut whole, &AtomicUsize::new(0))
             .await?;
         let mut space = whole.read(|answered| kept.read(answered, &whole.account, settled, at).ok())?;
+        space.gone.append(&mut gone);
         // What is finished there has left the lists, and can be commented on here and go on all the same.
         let is_there = |issue: &&String| space.cards.iter().any(|card| card.id == **issue);
         let ended: Vec<String> = { going_there.iter() }
@@ -528,8 +528,8 @@ fn reads(calls: &Calls, space: Id) -> Reads<'_> {
 
 /// Reads of a space what was changed in the last so many minutes. The rows of all its issues are read as well where `are_all` says so, which is
 /// told whether Jira counts fewer issues than before; `were_read` is called once they are. Those that are `going` somewhere are read whether
-/// they were changed or not, with their ways and their history, and the space was read before at the time beside them. Beside the space, whether
-/// all rows were read.
+/// they were changed or not, with their ways and their history, and the space was read before at the time beside them; then the team's other
+/// spaces, by their ids, for one of them that is not there any more. Beside the space, whether all rows were read.
 ///
 /// # Errors
 /// What Jira did not answer. What was changed is read by the next look then. After `Unread`, `kept` is not to be used any more.
@@ -538,7 +538,7 @@ pub async fn again(
     space: Id,
     kept: &mut Kept,
     how: (u64, impl FnOnce(bool) -> bool, impl FnOnce()),
-    going: (&BTreeSet<String>, Moment),
+    going: (&BTreeSet<String>, Moment, &BTreeMap<String, String>),
     (settled, at): (&Settled, Moment),
 ) -> Result<(SourceBoard, bool), Trouble> {
     let mut reads = reads(calls, space);
