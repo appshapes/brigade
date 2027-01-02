@@ -1,6 +1,6 @@
 // What is open over the page, which work item is meant, and how one is opened.
 
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { useNavigate, useParams, useRouterState } from "@tanstack/react-router";
 import { ofRequirement } from "../core/named.ts";
 import type { Field } from "../core/texts.ts";
@@ -162,26 +162,6 @@ export function useOpenItem(): OpenItem {
 export function show(at: HTMLElement): void {
   at.dataset.ledTo = "";
   at.addEventListener("blur", () => delete at.dataset.ledTo, { once: true });
-}
-
-/** For a button that goes once it has done what it is for: the focus that was on it goes to what `to` finds in its row, or the next key would be nobody's. */
-export function useFocusAfter(to = "a"): RefObject<HTMLButtonElement | null> {
-  const button = useRef<HTMLButtonElement>(null);
-  useLayoutEffect(() => {
-    const it = button.current!;
-    return () => {
-      // A dialog that it opened gives the focus back to what is gone: one that closes with it, or later when somebody else's answer took it away.
-      const over = document.activeElement?.closest("dialog");
-      if (document.activeElement !== it && !over) return;
-      const line = it.closest("li");
-      const back = () => requestAnimationFrame(() => {
-        if (document.activeElement === document.body) ((line?.isConnected && line.querySelector<HTMLElement>(to)) || document.getElementById("main"))?.focus({ preventScroll: true });
-      });
-      back();
-      over?.addEventListener("close", back, { once: true });
-    };
-  }, []);
-  return button;
 }
 
 /** Reads these whole, side by side, and again whenever one changes. Nothing on the page waits for them. */

@@ -242,6 +242,22 @@ for (const name of BROWSERS) {
       assert.equal(await page.evaluate(() => Object.values(localStorage).some((kept) => String(kept).includes("Half a thought"))), false);
     });
 
+    test("whoever was let go keeps their text when signing out came to nothing", async () => {
+      const page = await writes();
+      on.server.boards.clear();
+      on.server.boards.set(...boards.find(([ref]) => ref === TEAMS.ours)!);
+      on.server.switches.letGo.add(TEAMS.ours);
+      await go(page);
+      await page.route("**/app/api/sign-out", (route) => route.abort());
+      const asked = on.server.asked.get("me") ?? 0;
+      const ended = page.waitForResponse("**/app/api/me");
+      await page.getByRole("button", { name: "Sign out" }).click();
+      await ended;
+      assert.ok((on.server.asked.get("me") ?? 0) > asked);
+      await page.getByText("The server could not be reached.").waitFor();
+      assert.ok(await page.evaluate(() => Object.values(localStorage).some((kept) => String(kept).includes("Half a thought"))));
+    });
+
     test("whoever their only team let go is told so where they sign in, with what they had sent and nobody answered", async () => {
       const page = await writes();
       on.server.switches.failing.set("act", unavailable);

@@ -1,7 +1,7 @@
 // A question and what was decided: how one is drawn wherever it stands, the form that answers one, and the one that writes a decision
 // down. A question that asks whoever reads is answered where it stands, above the description, and everywhere else in a dialog.
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent, type ReactNode, type Ref, type RefObject } from "react";
 import type { Comment, Decision as Said, DecisionOption, Wait } from "../shapes.ts";
 import { isSaidOf, type ActOn } from "../core/acts.ts";
 import { byVersion, isDecision, isOpen, outcomeOf, settling, type Decided } from "../core/decisions.ts";
@@ -13,25 +13,20 @@ import { useRefusedHere } from "./again.tsx";
 import { Keys } from "./commands.tsx";
 import { atOf, Dialog, focused, isSend, Pick, type At } from "./dialog.tsx";
 import { draftOf, onDraft, putDraft, useChoice, useDraft } from "./drafts.ts";
+import { nearOf, staysNear, takes, useStaysNear, useTaken, type Near, type Taken } from "./focus.ts";
 import { Grows } from "./grows.tsx";
 import { notAsked } from "./elsewhere.tsx";
 import { Icon } from "./icons.tsx";
-import { called, Face, numbered, waitName, Who, Writer } from "./looks.tsx";
+import { called, Face, numbered, signed, waitName, Who, Writer } from "./looks.tsx";
 import { Marks } from "./marks.tsx";
 import { answerKeys, askKeys, decideKeys, withdrawKey, type Answering, type Asking, type Deciding, type NextOf } from "./stores.ts";
 import { useShown, useTeam, When } from "./team.tsx";
-import { useUi } from "./ui.tsx";
+import { useUi, useWhere } from "./ui.tsx";
 import { askable, askableOf, WhatFor, workFor } from "./waiting.tsx";
 
 export const isYou = (shown: Shown, id: string | undefined): boolean => id !== undefined && personNow(shown, id) === shown.you;
 /** Whether a question asks whoever reads. */
 export const asksYou = (shown: Shown, one: Pick<Said, "of_id">): boolean => isYou(shown, one.of_id);
-
-/** What does something goes away with it at times: the focus stays with what it stood in, or the next key would be nobody's. */
-function keepFocus(from: Element | null): void {
-  const to = from?.closest<HTMLElement>(".beside, [data-texts]");
-  requestAnimationFrame(() => document.activeElement === document.body && (to?.isConnected ? to : document.getElementById("main"))?.focus({ preventScroll: true }));
-}
 
 // How one is drawn
 
@@ -126,7 +121,7 @@ export function Decision({ one, all, on, isAsked = false, isFirst }: { one: Deci
         <div className={waits ? "stands waits" : "stands"}>
           <Icon is={waits ? "waits" : reads === "withdrawn" ? "back" : "check"} />{words}<span className="space" />
           {isOwn && reads === "open" && <button type="button" className="plain" aria-haspopup="dialog" onClick={(event) => ui.setOver({ is: "withdraw", id: on, version, at: atOf(event) })}>Withdraw the question</button>}
-          {can && <button type="button" className="plain" aria-haspopup="dialog" onClick={() => ui.setOver({ is: "answer", id: on, version })}>{waits ? "Answer it" : "Go on with your answer"}</button>}
+          {can && <ToAnswer open={() => ui.setOver({ is: "answer", id: on, version })} took={(place) => takes({ on, version, place })}>{waits ? "Answer it" : "Go on with your answer"}</ToAnswer>}
         </div>
       </div>
     );
@@ -141,9 +136,14 @@ export function Decision({ one, all, on, isAsked = false, isFirst }: { one: Deci
       {reads === "apart" && <p className="stands waits apart"><Icon is="waits" />Another {kind} is not like this one</p>}
       {decision.question ? <p className="the-question">{decision.question}</p> : to?.question && <p className="quiet to-it">{to.question}</p>}
       <Outcome by={one} one={decision} isOver={!!over || reads === "apart"} />
-      {canBack && <div className="stands"><span className="space" /><button type="button" className="plain" onClick={({ currentTarget }) => (keepFocus(currentTarget), act({ do: "take-back-decision", id: on, version }))}>Take it back</button></div>}
+      {canBack && <div className="stands"><span className="space" /><button type="button" className="plain" onClick={({ currentTarget }) => (staysNear(nearOf(currentTarget)), act({ do: "take-back-decision", id: on, version }))}>Take it back</button></div>}
     </div>
   );
+}
+
+/** It goes when somebody else answers, and leaves the focus to the question. */
+function ToAnswer({ open, took, children }: { open: () => void; took: (place: HTMLElement | null) => void; children: ReactNode }) {
+  return <button ref={useStaysNear<HTMLButtonElement>(took)} type="button" className="plain" aria-haspopup="dialog" onClick={open}>{children}</button>;
 }
 
 // What it waits on once it is decided
@@ -283,7 +283,7 @@ function Meanwhile({ question, settled, at }: { question: Decided; settled: Deci
 const A_LOOK = 600;
 
 /** Answers a question: one of its options or words of one's own, why, and what is waited on now. */
-function AnswerForm({ question, all, on, sent, opener }: { question: Decided; all: readonly Comment[]; on: string; sent?: () => void; opener?: Element | null }) {
+function AnswerForm({ question, all, on, sent, opener }: { question: Decided; all: readonly Comment[]; on: string; sent?: () => void; opener?: Near | undefined }) {
   const { act, store } = useTeam();
   const shown = useShown();
   const { version, options = [] } = question.decision;
@@ -337,7 +337,7 @@ function AnswerForm({ question, all, on, sent, opener }: { question: Decided; al
     const said: Pick<ActOn<"answer-decision">, "options" | "answer"> = isOwn ? { answer: own.trim() } : { options: [{ text: option, chosen: true, ...(why.trim() && { why: why.trim() }) }] };
     const on_ = waitsOn(next);
     clear();
-    keepFocus(opener ?? form.current);
+    staysNear(opener ?? nearOf(form.current!));
     sent?.();
     act({ do: "answer-decision", id: on, version, ...(over.length > 0 && { over }), ...said, ...(on_ && { next: on_ }) });
   };
@@ -381,7 +381,7 @@ function AnswerForm({ question, all, on, sent, opener }: { question: Decided; al
         <footer>
           <span className="quiet small">{question.session ? <>Your answer goes to the session <b>{question.session}</b>, and is on the board.</> : "Your answer is on the board."}</span>
           <span className="space" />
-          {(!waits || isGone) && isBegun && <button type="button" className="plain" onClick={() => (clear(), keepFocus(opener ?? form.current), sent?.())}>Let go of what I wrote</button>}
+          {(!waits || isGone) && isBegun && <button type="button" className="plain" onClick={() => (staysNear(opener ?? nearOf(form.current!)), clear(), sent?.())}>Let go of what I wrote</button>}
           <button type="submit" className="first" disabled={!isReady}>Answer <Keys keys="mod+Enter" /></button>
         </footer>
       </form>
@@ -412,13 +412,53 @@ function OneAsked({ one, all, on }: { one: Decided; all: readonly Comment[]; on:
   }, [isWanted, isThere, ui]);
   if (!isThere) return null;
   return (
-    <section ref={card} className="asks-you" aria-label="A question for you">
+    <Card at={card} took={(place) => takes({ on, version, place })}>
       <By one={one} does="asks" whom="you" />
       <h2>{question}</h2>
       {isOpen(one.decision) && <Needed by={by} />}
       <AnswerForm question={one} all={all} on={on} />
-    </section>
+    </Card>
   );
+}
+
+/** A component of its own, because it has to know where it stood before it is taken away. */
+function Card({ at, took, children }: { at: RefObject<HTMLElement | null>; took: (place: HTMLElement | null) => void; children: ReactNode }) {
+  return <section ref={useStaysNear(took, at)} className="asks-you" aria-label="A question for you">{children}</section>;
+}
+
+/** What had the focus went because of somebody else: whoever hears the page is told who it was. Of what they did themselves they hear nothing. */
+export function SaysWho() {
+  const taken = useTaken();
+  const [said, say] = useState<{ of: Taken; words: string }>();
+  return (
+    <>
+      <p className="said" role="status">{said && said.of === taken ? said.words : ""}</p>
+      {taken && <WhoTook key={taken.nth} {...taken} say={(words) => say({ of: taken, words })} />}
+    </>
+  );
+}
+
+function WhoTook({ on, version, place, say }: Taken & { say: (words: string) => void }) {
+  const shown = useShown();
+  const { store } = useTeam();
+  const all = useCommentsOf(on);
+  const question = all && byVersion(all, version)?.decision;
+  const last = question && settling(question, all).at(-1);
+  const item = onProject(on) ? undefined : shown.byId.get(on);
+  const isOver = question?.reads === "withdrawn" || (!!all && !question) || (!onProject(on) && (!item || item.stands !== "lists"));
+  const words = last ? (isYou(shown, last.by_id) ? "" : `${last.session ? "A session of " : ""}${last.by ? signed(shown, last.by, last.by_id, called(shown, last.by), last.theirs) : "Somebody"} answered this question.`)
+    : isOver ? "What you were on is gone." : undefined;
+  // What they do themselves, and a page or a panel that they left, is no news to them. The panel is the same one for what comes next in it.
+  const { item: beside } = useWhere();
+  const isLeft = !place?.isConnected || (place.matches(".beside") && (beside === undefined || store.now(beside) !== store.now(on)));
+  const isTheirs = store.isSending(on);
+  const isOut = useRef(false);
+  useEffect(() => {
+    isOut.current ||= isTheirs || isLeft;
+    if (words && !isOut.current) say(words);
+    isOut.current ||= words !== undefined;
+  }, [words, isTheirs, isLeft]);
+  return null;
 }
 
 // What opens for one
@@ -450,7 +490,7 @@ export function AnswerDialog({ id: asked, version, close }: Opened & { version: 
   const id = store.now(asked);
   const all = useCommentsOf(id);
   const one = all && byVersion(all, version);
-  const [opener] = useState(() => document.activeElement);
+  const [opener] = useState(() => nearOf(document.activeElement ?? document.body));
   return (
     <Dialog key={one ? "one" : "none"} label="Answer a question" close={close} wide>
       <p className="quiet">{aboutOf(shown, id)}</p>
@@ -471,7 +511,7 @@ export function WithdrawDialog({ id: asked, version, at, close }: Opened & { ver
   const { store, act } = useTeam();
   const shown = useShown();
   const id = store.now(asked);
-  const [opener] = useState(() => document.activeElement);
+  const [opener] = useState(() => nearOf(document.activeElement ?? document.body));
   const [why = "", setWhy] = useDraft(withdrawKey(store.team_ref, id, version));
   const refused = useRefusedHere({ is: "withdraw", id, version });
   const send = (event: FormEvent | KeyboardEvent) => {
@@ -479,7 +519,7 @@ export function WithdrawDialog({ id: asked, version, at, close }: Opened & { ver
     if (!why.trim()) return;
     refused.again();
     setWhy(undefined);
-    keepFocus(opener);
+    staysNear(opener);
     close();
     act({ do: "withdraw-decision", id, version, why: why.trim() });
   };

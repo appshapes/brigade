@@ -13,6 +13,7 @@ import { isDone, labelOf, nameOfProject, releaseName, requirementOf } from "../c
 import { settledBy } from "../core/texts.ts";
 import { inOrder } from "../core/view.ts";
 import { formOf } from "./again.tsx";
+import { SaysWho } from "./decision.tsx";
 import { Follows } from "./followed.tsx";
 import { asked, inSight, useAsks } from "./asks.ts";
 import { PAGES, TopBar, useWhose } from "./bar.tsx";
@@ -156,6 +157,7 @@ function Frame({ over }: { over: Open | undefined }) {
           <div className={(item ?? release) !== undefined || ((page === "trello" || page === "jira") && looks) ? "stage has-beside" : "stage"}><Outlet /></div>
         </main>
         <Told />
+        <SaysWho />
         <Seeing />
         <Over commands={commands} />
         <Conflicts />
