@@ -828,12 +828,15 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .switches .its-words { flex: 1 1 18rem; min-width: 0; max-width: 30rem; }
 .switches .its-words > * { display: block; }
 .switches .its-words > .small + .small { margin-top: 4px; }
+.switches .its-words > button { margin-top: 8px; }
 .switches .its-chosen { display: flex; flex: 1 0 100%; align-items: center; gap: 8px; min-width: 0; }
 .switches .faces { display: flex; flex: none; }
 .switches .faces > * + * { margin-left: -6px; }
 .switches .its-chosen > button { flex: none; }
 @container (max-width: 520px) {
   .switches li > .either { flex: 1 0 100%; }
+  /* The switch is right below it, and a thumb is not to hit that instead. */
+  .switches .its-words > button:last-child { margin-bottom: 4px; }
   .switches .either > button { flex: 1; }
 }
 .settings li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 46px; padding: 8px 2px; }

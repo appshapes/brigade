@@ -167,6 +167,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0157. Do not read a space of Jira once the server lost how](0157-do-not-read-a-space-of-jira-once-the-server-lost-how.md)
 - [0158. Refuse a member's word that a file is gone for good](0158-refuse-a-members-word-that-a-file-is-gone-for-good.md)
 - [0159. Write a space's changes to Jira after a yes of its own](0159-write-a-spaces-changes-to-jira-after-a-yes-of-its-own.md)
+- [0160. Let an owner stop what goes to a tool while the tool is off](0160-let-an-owner-stop-what-goes-to-a-tool-while-the-tool-is-off.md)
 
 ## Record a decision
 
