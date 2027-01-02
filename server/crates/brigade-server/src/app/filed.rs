@@ -6,6 +6,7 @@
 //! What a file is given out as is decided by its bytes and never by its name or by what the board says of it. Every answer to a
 //! request for one goes through [`answered`], the refusals too: no address lacks what another has.
 
+use std::collections::BTreeSet;
 use std::fs::File;
 use std::os::unix::fs::FileExt;
 use std::pin::Pin;
@@ -16,8 +17,8 @@ use std::time::Duration;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use brigade_board::act::Act;
-use brigade_board::files::MAX_FILES_IN_CHANGE;
-use brigade_core::board::{FILE_MISSING_PATH, FILE_PUSH_PATH};
+use brigade_board::files::{MAX_FILES_IN_CHANGE, said_gone_for_good};
+use brigade_core::board::{FILE_MISSING_PATH, FILE_PUSH_PATH, NOT_YOURS};
 use brigade_core::json::Document;
 use brigade_core::trials::FILES;
 use brigade_core::{Code, Error, Timestamp};
@@ -36,7 +37,7 @@ use super::board::Question;
 use super::{App, Asked, asked_for, browser, file, head, is_uuid, words};
 use crate::engine::{BoardAsk, Client, MemberAsk};
 use crate::note::{note, now};
-use crate::store::{Came, MAX_PIECE, Opened, Piece, Sender, Store};
+use crate::store::{Came, MAX_PIECE, Marked, Opened, Piece, Sender, Store};
 
 /// What an answer of the server's has in it: a text or a page, or a file that is read as it goes out.
 pub type Answered = Either<Full<Bytes>, Going>;
@@ -269,6 +270,92 @@ fn file_id(id: String) -> Result<String, Error> {
     } else {
         Err(Error::refused_value("file_id", "sixteen hexadecimal digits"))
     }
+}
+
+/// For how long the server looks for the files that a push says are gone for good. A plugin waits twice as long for its answer.
+const LOOKED_FOR: Duration = Duration::from_secs(10);
+
+/// The answer to a member's push, after the changes that say that a file is gone for good (ADR 0158). The server says so of a file when it
+/// deletes it. One that the server has still was marked by hand, and that change stays refused. One that is not here was marked by the server
+/// that the team came from, and its change is taken. Where nobody can tell so far, the change is in none of the lists, and the member pushes
+/// it again. The rest of the push is on the board by then, so nothing that goes wrong here is the push's answer.
+///
+/// `had_files` is whether the server keeps files, or did.
+pub async fn with_marks(
+    (app, had_files): (Option<&App>, bool),
+    engine: &Client,
+    caller: Option<String>,
+    body: &[u8],
+    mut answer: Value,
+) -> Value {
+    let is_mark = |one: &Value| one["reason"] == NOT_YOURS;
+    let refused = answer["refused"].as_array_mut();
+    let Some(refused) = refused.filter(|refused| refused.iter().any(is_mark)) else {
+        return answer;
+    };
+    let marks: Vec<Value> = refused.extract_if(.., |one| is_mark(one)).collect();
+    let taken = answer["accepted"].as_array().into_iter().flatten();
+    let taken: BTreeSet<&str> = taken.filter_map(Value::as_str).collect();
+    let paths = marks.iter().filter_map(|one| one["path"].as_str());
+    let paths: BTreeSet<&str> = paths.filter(|path| !taken.contains(path)).collect();
+    let store = app.and_then(|app| app.store.as_ref());
+    if let Some(more) = of_marks((store, had_files), engine, caller, body, &paths).await {
+        for list in ["accepted", "known", "differs", "refused"] {
+            if let (Some(all), Some(more)) = (answer[list].as_array_mut(), more[list].as_array()) {
+                all.extend(more.iter().cloned());
+            }
+        }
+    }
+    answer
+}
+
+/// What becomes of the changes under these paths; none when that cannot be told of any.
+async fn of_marks(
+    (store, had_files): (Option<&Arc<Store>>, bool),
+    engine: &Client,
+    caller: Option<String>,
+    body: &[u8],
+    paths: &BTreeSet<&str>,
+) -> Option<Value> {
+    let mut asked: Value = serde_json::from_slice(body).ok()?;
+    let said = |change: &Value| {
+        let of = |name: &str| change[name].as_str().unwrap_or_default();
+        said_gone_for_good(of("path"), of("content"))
+    };
+    let changes = std::mem::take(asked["changes"].as_array_mut()?);
+    let mut changes: Vec<(Vec<String>, Value)> = { changes.into_iter() }
+        .filter(|change| change["path"].as_str().is_some_and(|path| paths.contains(path)))
+        .map(|change| (said(&change), change))
+        .collect();
+    let team_ref = asked["team_ref"].as_str()?.to_owned();
+    let ask = MemberAsk {
+        credential: caller.clone(),
+        team_ref: team_ref.clone(),
+        folded: None,
+    };
+    let owns = engine.owns(ask).await.ok()?;
+    let ids: BTreeSet<String> = changes.iter().flat_map(|(said, _)| said.clone()).collect();
+    let is = match store {
+        Some(store) => {
+            let look = aside(store, team_ref.clone(), move |store, team_ref| {
+                store.marked(team_ref, ids, owns)
+            });
+            tokio::time::timeout(LOOKED_FOR, look).await.ok()?.ok()?
+        }
+        // Its files are where they were, and nobody looks.
+        None if had_files => return None,
+        None => Marked {
+            not_here: ids,
+            waits: BTreeSet::new(),
+        },
+    };
+    changes.retain(|(said, _)| !said.iter().any(|id| is.waits.contains(id)));
+    if changes.is_empty() {
+        return None;
+    }
+    let changes: Vec<Value> = changes.into_iter().map(|(_, change)| change).collect();
+    let again = json!({"team_ref": team_ref, "changes": changes}).to_string();
+    engine.push_with(caller, again.into(), is.not_here).await.ok()
 }
 
 impl App {

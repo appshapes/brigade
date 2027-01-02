@@ -211,6 +211,83 @@ for (const browser of BROWSERS) {
     assert.ok(Math.abs((await row.boundingBox())!.y - before) < 2, `the row stands where it stood: ${before}, now ${(await row.boundingBox())!.y}`);
   });
 
+  for (const [name, address, list, one] of [["a list", "board?as=list", ".rows", ".line"], ["a column of the board", "board", ".cards", ".card"]] as const) {
+    for (const then of ["an arrow goes to the next one", "one of it is opened and closed"] as const) {
+      withEachLetters(each, `${name} that has not heard of its last scroll stays where it is when ${then}`, async (session, todo) => {
+        const { page } = session;
+        await page.setViewportSize({ width: 900, height: 700 });
+        // A machine that is slow to draw tells of a scroll late: here not at all, once it is asked to.
+        await page.addInitScript(() => {
+          const add = Element.prototype.addEventListener;
+          Element.prototype.addEventListener = function (this: Element, kind: string, hears: never, options: never) {
+            if (kind !== "scroll" || !this.matches(".rows, .cards")) return add.call(this, kind, hears, options);
+            return add.call(this, kind, ((event: Event) => "isLate" in window || (hears as (event: Event) => void)(event)) as never, options);
+          } as never;
+        });
+        await session.open(address);
+        const [id, next] = [todo.at(-3)!.id, todo.at(-4)!.id];
+        const row = page.locator(`${one}[data-id="${id}"]`);
+        const box = page.locator(list).first();
+        // Each step is drawn before the next one, or it goes too far.
+        const step = () => box.evaluate((box) => new Promise<void>((done) => ((box.scrollTop += 100), requestAnimationFrame(() => requestAnimationFrame(() => done())))));
+        await until(async () => (await step(), await row.isVisible() && (await row.boundingBox())!.y < 500), "one far down");
+        await row.evaluate((row) => (row as HTMLElement).focus({ preventScroll: true }));
+        // A while after the last scroll that it heard of it looks where it stands: that has to be over (150 ms, by the same clock).
+        await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 200)))));
+        const was = await box.evaluate((box) => box.scrollTop);
+        const at = await box.evaluate((box) => (Object.assign(window, { isLate: true }), (box.scrollTop += 60)));
+        assert.equal(at, was + 60, "there is room for one more step");
+        const before = (await row.boundingBox())!.y;
+        const focused = (id: string) => until(() => page.evaluate((id) => (document.activeElement as HTMLElement).dataset.id === id, id), `the focus on ${id}`);
+        if (then === "an arrow goes to the next one") {
+          await page.keyboard.press("ArrowUp");
+          await focused(next);
+        } else {
+          await row.click();
+          await panel(page).waitFor();
+          await until(async () => !(await page.locator(".board").isVisible()), "the work item alone");
+          await page.keyboard.press("Escape");
+          await focused(id);
+        }
+        assert.deepEqual([await box.evaluate((box) => box.scrollTop), (await row.boundingBox())!.y], [at, before], "where it stands, and one of it");
+      });
+    }
+    // In Safari the lists put off what they measure above the window for as long as the wheel turns, and for 150 ms after it.
+    withEachLetters(each, `${name} does not jump when an arrow is pressed while the wheel still turns`, async (session, todo) => {
+      const { page } = session;
+      // Low enough that the wheel brings rows that were never measured.
+      await page.setViewportSize({ width: 900, height: list === ".rows" ? 420 : 700 });
+      await session.open(address);
+      const first = page.locator(`${list} ${one}`).first();
+      await first.waitFor();
+      await first.evaluate((row) => (row as HTMLElement).focus());
+      await page.keyboard.press("End");
+      await page.locator(`${one}[data-id="${todo.at(-1)!.id}"]`).waitFor();
+      const at = (await page.locator(list).first().boundingBox())!;
+      await page.mouse.move(at.x + 200, at.y + 200);
+      const end = await page.locator(list).first().evaluate(async (box) => {
+        for (let still = 0, was = -1; still < 5; still = box.scrollTop === was ? still + 1 : 0, was = box.scrollTop) await new Promise(requestAnimationFrame);
+        return box.scrollTop;
+      });
+      for (let turn = 0; turn < 8; turn++) await page.mouse.wheel(0, -50);
+      const [were, pressed] = await page.evaluate(async ([list, one, to]) => {
+        // All of the wheel's way, and no longer: what was put off is made good soon after.
+        for (let frame = 0; frame < 60 && Math.abs(document.querySelector(list)!.scrollTop - to) > 1; frame++) await new Promise(requestAnimationFrame);
+        const box = document.querySelector(list)!.getBoundingClientRect();
+        // Those in sight: one above them goes up when it is measured, and nobody sees that.
+        const rows = [...document.querySelectorAll<HTMLElement>(`${list} ${one}`)].filter((row) => row.getBoundingClientRect().top >= box.top && row.getBoundingClientRect().top < box.bottom);
+        const middle = rows.find((row) => row.getBoundingClientRect().top > box.top + box.height / 2)!;
+        middle.focus({ preventScroll: true });
+        return [Object.fromEntries(rows.map((row) => [row.dataset.id!, row.getBoundingClientRect().top])), middle.dataset.id!] as const;
+      }, [list, one, end - 400] as const);
+      await page.keyboard.press("ArrowUp");
+      await until(() => page.evaluate((id) => (document.activeElement as HTMLElement).dataset.id !== id, pressed), "the focus on the next one");
+      const by = await page.evaluate(([list, one, were]) => [...document.querySelectorAll<HTMLElement>(`${list} ${one}`)]
+        .flatMap((row) => (row.dataset.id! in were ? [Math.abs(row.getBoundingClientRect().top - were[row.dataset.id!]!)] : [])), [list, one, were] as const);
+      assert.ok(by.length > 0 && Math.max(...by) < 2, `they moved by ${Math.max(...by)}`);
+    });
+  }
+
   withEachLetters(each, "a row that is dragged, and one on its way, looks as it did in its list", async (session, todo) => {
     todo.forEach((item, nth) => Object.assign(item, { title: TITLES[nth % 4], tags: TAGS[nth % 4] }));
     const { page } = session;
@@ -239,6 +316,8 @@ for (const browser of BROWSERS) {
       await page.mouse.move(box.x + 210, box.y + 90, { steps: 4 });
       const held = page.locator(".ghost");
       await held.waitFor();
+      // Drawn as held as well, a moment after: one that was not yet has no way back to go.
+      await page.locator("li[data-held]").waitFor();
       assert.deepEqual(await seen(held), is, `at ${width}: the one under the pointer`);
       await page.keyboard.press("Escape");
       await page.mouse.up();

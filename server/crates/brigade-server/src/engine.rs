@@ -287,6 +287,8 @@ enum Done {
     Carried(Option<(String, u64)>),
     AtWork(Vec<AtWork>),
     Teams(BTreeSet<String>),
+    /// As [`board::owns`]'s.
+    Owns((bool, bool)),
 }
 
 /// Which boards of other tools the server asks the engine for.
@@ -316,6 +318,13 @@ enum Work {
         path: String,
         body: Bytes,
     },
+    /// To take the changes that a member pushes, with the files that they may say are gone for good.
+    Push {
+        /// The SHA-256 of the credential, as above.
+        caller: Option<String>,
+        body: Bytes,
+        not_here: BTreeSet<String>,
+    },
     /// To answer the app.
     App(AppAsk),
     /// To answer the app about a team's board.
@@ -328,6 +337,8 @@ enum Work {
     ForConnection(String, Option<(String, u64)>),
     /// To read a team's board for a member's request about its files.
     ForMember(MemberAsk),
+    /// Whether a member is an owner of a team, and whether that is moving here, also where it has files off.
+    Owns(MemberAsk),
     /// To put changes on it that come from there.
     Carry(Carried),
     /// To say which boards of other tools the teams follow.
@@ -399,7 +410,7 @@ impl Job {
     /// How long its request is, which is about what it can add to the log.
     fn bytes(&self) -> usize {
         match &self.work {
-            Work::Request { body, .. } => body.len(),
+            Work::Request { body, .. } | Work::Push { body, .. } => body.len(),
             Work::Carry(carried) => carried.changes.iter().map(|change| change.content.len()).sum(),
             _ => 0,
         }
@@ -446,6 +457,24 @@ impl Client {
             body,
         };
         self.hand(request).await
+    }
+
+    /// Pushes changes of a board for a member, who may say of the files of `not_here` that they are gone for good.
+    ///
+    /// # Errors
+    /// The failure the push is refused with; `unavailable` when the server is stopping.
+    pub async fn push_with(
+        &self,
+        caller: Option<String>,
+        body: Bytes,
+        not_here: BTreeSet<String>,
+    ) -> Result<Value, Error> {
+        let pushes = Work::Push {
+            caller,
+            body,
+            not_here,
+        };
+        self.hand(pushes).await
     }
 
     /// Has a gateway of the server's own join a team: it is the gateway of its kind there with the entry that makes it a member.
@@ -537,6 +566,17 @@ impl Client {
         match self.done(Work::ForMember(ask)).await? {
             Done::Board(board) => Ok(*board),
             _ => Err(Error::internal("the server could not read the team's board")),
+        }
+    }
+
+    /// Whether whoever asks is an owner of a team, and whether the team is moving here.
+    ///
+    /// # Errors
+    /// `unauthenticated` and `unauthorized` for whoever is no member of it; `unavailable` when the server is stopping.
+    pub async fn owns(&self, ask: MemberAsk) -> Result<(bool, bool), Error> {
+        match self.done(Work::Owns(ask)).await? {
+            Done::Owns(owns) => Ok(owns),
+            _ => Err(Error::internal("the server answered another question")),
         }
     }
 
@@ -1193,14 +1233,21 @@ impl Engine {
 
     /// Answers one of the two requests about a board. What a push adds comes back as entries for the log, a
     /// change that is longer than an entry as several.
-    fn board(&mut self, request: Request<'_>, now: Timestamp) -> Result<(Value, Vec<Entry>), Error> {
+    fn board(
+        &mut self,
+        request: Request<'_>,
+        not_here: &BTreeSet<String>,
+        now: Timestamp,
+    ) -> Result<(Value, Vec<Entry>), Error> {
         match board::read(&self.state, request)? {
             BoardRequest::Push {
                 team_ref,
                 principal_ref,
                 changes,
             } => {
-                let pushed = self.boards.push(&team_ref, &principal_ref, changes, now)?;
+                let pushed = self
+                    .boards
+                    .push(&team_ref, &principal_ref, changes, Some(not_here), now)?;
                 let entries = self.commit(&team_ref, &principal_ref, pushed.fresh, now);
                 Ok((pushed.result, entries))
             }
@@ -1234,7 +1281,9 @@ impl Engine {
         }
         // The bytes of an hour are the account's, as they are an installation's that pushes.
         let changes = vec![put.change.clone()];
-        let pushed = self.boards.push(&put.team_ref, &reader.account, changes, now)?;
+        let pushed = self
+            .boards
+            .push(&put.team_ref, &reader.account, changes, None, now)?;
         if pushed.fresh.is_empty() {
             return Err(Error::internal("the server made a change that it does not take"));
         }
@@ -1275,7 +1324,7 @@ impl Engine {
         } else {
             connection.clone()
         };
-        let pushed = self.boards.push(team_ref, &whose, changes.clone(), now)?;
+        let pushed = self.boards.push(team_ref, &whose, changes.clone(), None, now)?;
         let result = &pushed.result;
         if ["refused", "differs"]
             .iter()
@@ -1594,7 +1643,7 @@ impl Engine {
                             body,
                         };
                         if board::known_path(path) {
-                            self.board(request, now)
+                            self.board(request, &BTreeSet::new(), now)
                         } else {
                             let app = self.app.as_deref();
                             answer(
@@ -1606,6 +1655,23 @@ impl Engine {
                             )
                             .map(one)
                         }
+                    }
+                    Work::Push {
+                        caller,
+                        body,
+                        not_here,
+                    } => {
+                        let request = Request {
+                            caller: caller.as_deref(),
+                            may_create: false,
+                            may_own: false,
+                            carries: None,
+                            app: None,
+                            keeps_files: self.keeps_files,
+                            path: board::PUSH_PATH,
+                            body,
+                        };
+                        self.board(request, not_here, now)
                     }
                     Work::App(ask) => self.asked_by_app(ask, now).map(one),
                     Work::Put(put) => self.put(put, now).map(|(put, entries)| (put.into(), entries)),
@@ -1621,6 +1687,12 @@ impl Engine {
                     Work::ForConnection(team_ref, folded) => {
                         let board = self.board_for_connection(team_ref, folded.as_ref());
                         answers.push(board.map(|board| Done::Board(Box::new(board))));
+                        continue;
+                    }
+                    Work::Owns(ask) => {
+                        let account = board::member(&self.state, ask.credential.as_deref(), &ask.team_ref);
+                        let owns = |account: String| board::owns(&self.state, &account, &ask.team_ref, now);
+                        answers.push(account.map(|account| Done::Owns(owns(account))));
                         continue;
                     }
                     Work::ForMember(ask) => {
