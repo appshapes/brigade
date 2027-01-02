@@ -49,6 +49,8 @@ pub struct Space {
     changed: BTreeMap<String, Instant>,
     /// The steps that are open from where an issue stands, by its id, each with what its form asks for.
     steps: BTreeMap<String, Vec<Value>>,
+    /// Who changed the title or the text of an issue, by its id, and what it was: the newest first.
+    history: BTreeMap<String, Vec<Value>>,
     /// How often something was changed in it.
     times: u32,
     /// How many issues were moved away of which it does not say so yet.
@@ -95,6 +97,8 @@ pub struct There {
     pub refuses: Vec<Said>,
     /// So many of them are done, and no answer comes.
     pub loses: usize,
+    /// What somebody writes into an issue in the moment before the next title or text from here is taken.
+    pub writes_before: Option<Value>,
     /// Whether what it is told to do has no answer for now.
     pub holds: bool,
     /// How many of the next counts of a space are one too many.
@@ -148,6 +152,7 @@ impl Space {
             older,
             changed: BTreeMap::new(),
             steps: BTreeMap::new(),
+            history: BTreeMap::new(),
             times: 0,
             moved: 0,
             is_shut: false,
@@ -161,12 +166,23 @@ impl Space {
     }
 
     /// Somebody does something to an issue, by its id.
-    fn edits(&mut self, id: &str, minutes: u64, does: impl FnOnce(&mut Value)) {
+    fn edits(&mut self, (by, id): (&str, &str), minutes: u64, does: impl FnOnce(&mut Value)) {
         let issue = { self.issues.iter_mut() }.find(|issue| issue["id"] == id);
         let fields = &mut issue.unwrap()["fields"];
+        let was = ["summary", "description"].map(|name| (name, fields[name].clone()));
         does(fields);
         // Jira says it to a thousandth of a second, and two changes never have one time.
         self.times += 1;
+        for (name, was) in was.into_iter().filter(|(name, was)| fields[name] != *was) {
+            let was = match &was {
+                Value::String(_) | Value::Null => was,
+                text => json!(words_of(text)),
+            };
+            let change = json!({"id": format!("88{}", self.times), "created": now() * 1000 + i64::from(self.times % 1_000),
+                "author": {"accountId": by, "displayName": "Kim of the quay", "emailAddress": "kim@quay.example"},
+                "items": [{"field": name, "fieldId": name, "fieldtype": "jira", "fromString": was, "toString": "…"}]});
+            self.history.entry(id.to_owned()).or_default().insert(0, change);
+        }
         fields["updated"] = json!(now_there().replace(".000", &format!(".{:03}", self.times % 1_000)));
         let at = Instant::now().checked_sub(Duration::from_secs(minutes * 60));
         self.changed.insert(id.to_owned(), at.unwrap());
@@ -297,30 +313,42 @@ fn goes_to(fields: &mut Value, status: &Value) {
     fields["status"] = status.clone();
 }
 
-/// Whether a text is one that Jira takes, of those that we write: paragraphs of words and breaks, with no word that is empty and no member
-/// that it does not know.
+/// Whether a text is one that Jira takes, of those that we write: as the real one answered (`.context/plans/jira-sync.md`, section 12).
 fn is_text(text: &Value) -> bool {
-    let has = |of: &Value, names: &[&str]| {
-        of.as_object()
-            .is_some_and(|of| of.len() == names.len() && names.iter().all(|name| of.contains_key(*name)))
-    };
-    let all = |of: &Value, is: &dyn Fn(&Value) -> bool| {
-        of["content"]
-            .as_array()
-            .is_some_and(|all| !all.is_empty() && all.iter().all(is))
-    };
-    let is_word = |of: &Value| match of["type"].as_str() {
-        Some("hardBreak") => has(of, &["type"]),
-        Some("text") => {
-            has(of, &["type", "text"]) && of["text"].as_str().is_some_and(|text| !text.is_empty())
+    text["type"] == "doc" && text["version"] == 1 && text["content"].is_array() && is_taken(text)
+}
+
+fn is_taken(of: &Value) -> bool {
+    let is = |of: &Value| of["type"].as_str().unwrap_or_default().to_owned();
+    let inner: Vec<&Value> = of["content"].as_array().into_iter().flatten().collect();
+    let (words, blocks) = (
+        ["text", "hardBreak"],
+        ["paragraph", "bulletList", "orderedList", "codeBlock"],
+    );
+    let takes: Vec<&str> = match is(of).as_str() {
+        "doc" => { blocks.into_iter() }
+            .chain(["taskList", "heading", "blockquote", "rule", "table"])
+            .collect(),
+        "paragraph" | "heading" | "taskItem" => words.to_vec(),
+        "codeBlock" => vec!["text"],
+        "bulletList" | "orderedList" => vec!["listItem"],
+        "taskList" => vec!["taskItem", "taskList"],
+        "listItem" => blocks.into_iter().chain(["taskList"]).collect(),
+        "blockquote" => blocks.to_vec(),
+        "table" => vec!["tableRow"],
+        "tableRow" => vec!["tableHeader", "tableCell"],
+        "tableHeader" | "tableCell" => vec!["paragraph"],
+        "hardBreak" | "rule" => Vec::new(),
+        "text" => {
+            let marks: Vec<String> = { of["marks"].as_array().into_iter().flatten() }.map(is).collect();
+            let is_alone = |mark: &String| ["code", "link"].contains(&mark.as_str());
+            let is_code = marks.iter().any(|mark| mark == "code");
+            return of["text"].as_str().is_some_and(|text| !text.is_empty())
+                && (!is_code || marks.iter().all(is_alone));
         }
-        _ => false,
+        _ => return false,
     };
-    let is_block =
-        |of: &Value| has(of, &["type", "content"]) && of["type"] == "paragraph" && all(of, &is_word);
-    has(text, &["type", "version", "content"])
-        && (&text["type"], &text["version"]) == (&json!("doc"), &json!(1))
-        && all(text, &is_block)
+    { inner.iter() }.all(|one| takes.contains(&is(one).as_str()) && is_taken(one))
 }
 
 /// An issue with the fields that were asked for alone.
@@ -402,6 +430,9 @@ impl There {
         {
             return self.told(id, what, &asked.json());
         }
+        if let ("PUT", ["issue", id]) = (method, path.split('/').collect::<Vec<_>>().as_slice()) {
+            return self.told(id, "fields", &asked.json());
+        }
         match (method, path.split('/').collect::<Vec<_>>().as_slice()) {
             ("GET", ["project", "search"]) if of_query(asked, "expand") == Some("description") => {
                 let (key, id) = (of_query(asked, "keys"), of_query(asked, "id"));
@@ -478,6 +509,7 @@ impl There {
                 Said::json(503, &json!({}))
             }
             ("POST", ["issue", "bulkfetch"]) => self.whole(&asked.json()),
+            ("POST", ["changelog", "bulkfetch"]) => self.history(&asked.json()),
             ("GET", ["issue", id]) => self.by_itself(id, asked),
             ("GET", ["issue", id, "comment"]) => {
                 assert_eq!(of_query(asked, "orderBy"), Some("created"));
@@ -522,7 +554,12 @@ impl There {
         if !self.refuses.is_empty() {
             return self.refuses.remove(0);
         }
-        let right = if what == "comment" { RIGHTS[2] } else { RIGHTS[3] };
+        let right = match what {
+            "fields" => RIGHTS[1],
+            "comment" => RIGHTS[2],
+            _ => RIGHTS[3],
+        };
+        let before = self.writes_before.take_if(|_| what == "fields");
         let steps = self.steps(&json!({"id": id}));
         let its = self.spaces.iter_mut().filter(|space| !space.is_shut);
         let space = { its }.find(|space| space.issues.iter().any(|issue| issue["id"] == id));
@@ -530,7 +567,30 @@ impl There {
             let says = "Issue does not exist or you do not have permission to see it.";
             return Said::json(404, &json!({"errorMessages": [says], "errors": {}}));
         };
-        let done = if what == "comment" {
+        let done = if what == "fields" {
+            let fields = asked["fields"].as_object().unwrap();
+            let is_one = |(name, value): (&String, &Value)| match name.as_str() {
+                "summary" => {
+                    { value.as_str() }.is_some_and(|title| !title.is_empty() && !title.contains('\n'))
+                }
+                "description" => is_text(value),
+                _ => false,
+            };
+            if asked.as_object().unwrap().len() != 1 || fields.is_empty() || !fields.iter().all(is_one) {
+                let errors = json!({"description": "Operation value must be an Atlassian Document"});
+                return Said::json(400, &json!({"errorMessages": [], "errors": errors}));
+            }
+            let writes = |into: &mut Value, all: &Value| {
+                for (name, value) in all.as_object().unwrap() {
+                    into[name] = value.clone();
+                }
+            };
+            if let Some(before) = before {
+                space.edits(("somebody", id), 0, |into| writes(into, &before));
+            }
+            space.edits((ACCOUNT, id), 0, |into| writes(into, &asked["fields"]));
+            Said::text(204, "")
+        } else if what == "comment" {
             let text = &asked["body"];
             if asked.as_object().unwrap().len() != 1 || !is_text(text) {
                 let errors = json!({"comment": "Comment body is not valid!"});
@@ -545,7 +605,7 @@ impl There {
             if let Some(all) = space.comments.get_mut(id) {
                 all.push(note.clone());
             }
-            space.edits(id, 0, |fields| {
+            space.edits((ACCOUNT, id), 0, |fields| {
                 let its = &mut fields["comment"];
                 its["total"] = (its["total"].as_u64().unwrap_or(0) + 1).into();
                 match its["comments"].as_array_mut() {
@@ -562,7 +622,7 @@ impl There {
                 let says = "It seems that you have tried to perform a workflow operation that is not valid for its current state.";
                 return Said::json(400, &json!({"errorMessages": [says], "errors": {}}));
             };
-            space.edits(id, 0, |fields| goes_to(fields, &step["to"]));
+            space.edits((ACCOUNT, id), 0, |fields| goes_to(fields, &step["to"]));
             Said::text(204, "")
         };
         if self.loses > 0 {
@@ -633,6 +693,37 @@ impl There {
         )
     }
 
+    /// Who changed those fields of those issues, a few changes on a page. An issue that has none is left out.
+    fn history(&self, asked: &Value) -> Said {
+        let (ids, fields) = (&asked["issueIdsOrKeys"], &asked["fieldIds"]);
+        let fields = fields.as_array().unwrap();
+        assert!(!fields.is_empty() && fields.iter().all(|one| one == "summary" || one == "description"));
+        let open = self.spaces.iter().filter(|space| !space.is_shut);
+        let all: Vec<(&String, &Value)> = open
+            .flat_map(|space| &space.history)
+            .filter(|(id, _)| ids.as_array().unwrap().contains(&json!(id)))
+            .flat_map(|(id, changes)| changes.iter().map(move |change| (id, change)))
+            .collect();
+        let from: usize = asked["nextPageToken"]
+            .as_str()
+            .map_or(0, |next| next.parse().unwrap());
+        let mut logs: Vec<Value> = Vec::new();
+        for (id, change) in all.iter().skip(from).take(ON_A_PAGE) {
+            match logs.last_mut().filter(|log| log["issueId"] == **id) {
+                Some(log) => log["changeHistories"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push((*change).clone()),
+                None => logs.push(json!({"issueId": id, "changeHistories": [change]})),
+            }
+        }
+        let mut body = json!({"issueChangeLogs": logs});
+        if from + ON_A_PAGE < all.len() {
+            body["nextPageToken"] = (from + ON_A_PAGE).to_string().into();
+        }
+        Said::json(200, &body)
+    }
+
     fn steps(&self, issue: &Value) -> Vec<Value> {
         let id = issue["id"].as_str().unwrap();
         let its = self.spaces.iter().find_map(|space| space.steps.get(id));
@@ -687,7 +778,7 @@ impl Jira {
                 let at = date(now() + its.ahead);
                 its.answer(asked).with("date", &at)
             };
-            let is_told = asked.named().starts_with("POST ")
+            let is_told = ["POST ", "PUT "].iter().any(|one| asked.named().starts_with(one))
                 && !asked.target().contains("bulkfetch")
                 && asked.target().contains("/issue/");
             while is_told && its.lock().unwrap().holds {
@@ -748,7 +839,7 @@ impl Jira {
         self.with(|there| {
             let space = &mut there.spaces[nth];
             let id = space.issue(key)["id"].as_str().unwrap().to_owned();
-            space.edits(&id, minutes, does);
+            space.edits(("somebody", &id), minutes, does);
         });
     }
 

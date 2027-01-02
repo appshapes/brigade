@@ -47,6 +47,10 @@ pub struct Whole {
     forms: Vec<String>,
     /// The same in the older form, of the issues that have a file and a comment for some only.
     named: Vec<(String, String)>,
+    /// Of the issues that something goes to.
+    history: Vec<String>,
+    /// When the space was read before, by our clock.
+    seen: Moment,
     /// What time it was there, once its first answers were here.
     now: Option<Moment>,
 }
@@ -70,6 +74,8 @@ impl Whole {
             issues: &texts(&self.issues),
             comments: &beside(&self.comments),
             named: &beside(&self.named),
+            history: &texts(&self.history),
+            seen: self.seen,
             now: self.now,
             forms: &texts(&self.forms),
         };
@@ -214,18 +220,45 @@ impl Reads<'_> {
     async fn going(&mut self, ids: &[String], whole: &mut Whole) -> Result<(), Trouble> {
         let before = whole.issues.len();
         self.issues(ids, asks::going, whole, &AtomicUsize::new(0)).await?;
-        let mut with_forms = Vec::new();
+        let mut open = Vec::new();
         for text in &whole.issues[before..] {
             let of = apart(|| asks::of_going(text, self.space)).flatten();
-            with_forms.extend(of.ok_or(Trouble::Unread)?);
+            open.extend(of.ok_or(Trouble::Unread)?);
         }
-        for issue in with_forms {
+        self.history(&open, whole).await?;
+        for (issue, _) in open.into_iter().filter(|(_, has_form)| *has_form) {
             let form = asks::form(issue);
             // It can have gone since: then nothing is known of its steps, and the other issues do not wait for it.
             let text = self.calls.of_typed(&form, |text| Some(Some(text.to_owned())));
             if let Some(text) = text.await? {
                 self.takes(&text)?;
                 whole.forms.push(text);
+            }
+        }
+        Ok(())
+    }
+
+    /// Who changed what those issues say. One whose history is too much to read has none: only what somebody wrote there in the moment before
+    /// one of ours is not seen then.
+    async fn history(&mut self, of: &[(Id, bool)], whole: &mut Whole) -> Result<(), Trouble> {
+        let ids: Vec<Id> = of.iter().map(|(id, _)| *id).collect();
+        for ids in ids.chunks(MOST_ISSUES) {
+            let (mut pages, mut next) = (Vec::new(), None);
+            loop {
+                let ask = asks::history(ids, next.as_deref());
+                let (text, then) = match self.read(&ask, asks::of_history).await {
+                    Err(Trouble::TooLarge) => break,
+                    read => read?,
+                };
+                pages.push(text);
+                if then.is_none() {
+                    whole.history.append(&mut pages);
+                    break;
+                }
+                if then == next {
+                    return Err(Trouble::Unread);
+                }
+                next = then;
             }
         }
         Ok(())
@@ -328,10 +361,11 @@ impl Reads<'_> {
         &mut self,
         kept: &mut Kept,
         (minutes, are_all, were_read): (u64, impl FnOnce(bool) -> bool, impl FnOnce()),
-        going_there: &BTreeSet<String>,
+        (going_there, seen): (&BTreeSet<String>, Moment),
         (settled, at): (&Settled, Moment),
     ) -> Result<(SourceBoard, bool), Trouble> {
         let (mut whole, _) = self.begun().await?;
+        whole.seen = seen;
         let space = self.space;
         whole.rows = self.rows(|next| asks::changed(space, minutes, next)).await?;
         whole.read(|answered| kept.takes(answered, false).ok())?;
@@ -374,28 +408,33 @@ impl Reads<'_> {
             .cloned()
             .collect();
         if !ended.is_empty() {
-            joins(&mut space, self.ended(kept, &ended, true, (settled, at)).await?);
+            joins(
+                &mut space,
+                self.ended(kept, &ended, Some(seen), (settled, at)).await?,
+            );
         }
         Ok((space, are_all))
     }
 
-    /// Issues of the space that are on none of its lists, whole. `are_going`: with their ways.
+    /// Issues of the space that are on none of its lists, whole. `seen`: something goes to them, and the space was read then, so they come with
+    /// their ways and their history.
     async fn ended(
         &mut self,
         kept: &mut Kept,
         issues: &[String],
-        are_going: bool,
+        seen: Option<Moment>,
         (settled, at): (&Settled, Moment),
     ) -> Result<SourceBoard, Trouble> {
         let mut whole = Whole {
             site: self.calls.site(),
             account: self.calls.own().await?.id,
             now: self.calls.time_there(),
+            seen: seen.unwrap_or_default(),
             ..Whole::default()
         };
-        match are_going {
-            true => self.going(issues, &mut whole).await?,
-            false => {
+        match seen {
+            Some(_) => self.going(issues, &mut whole).await?,
+            None => {
                 let count = AtomicUsize::new(0);
                 self.issues(issues, asks::cards, &mut whole, &count).await?;
             }
@@ -420,7 +459,7 @@ impl Reads<'_> {
             .filter(|issue| kept.has(issue))
             .cloned()
             .collect();
-        let space = self.ended(kept, &here, false, how).await?;
+        let space = self.ended(kept, &here, None, how).await?;
         let elsewhere: Vec<String> = { issues.iter() }
             .filter(|issue| !kept.has(issue))
             .cloned()
@@ -453,6 +492,7 @@ pub fn joins(space: &mut SourceBoard, mut more: SourceBoard) {
     space.cards.append(&mut more.cards);
     space.notes.append(&mut more.notes);
     space.stays.append(&mut more.stays);
+    space.deeds.append(&mut more.deeds);
     more.people
         .retain(|one| !space.people.iter().any(|had| had.id == one.id));
     space.people.append(&mut more.people);
@@ -469,7 +509,8 @@ fn reads(calls: &Calls, space: Id) -> Reads<'_> {
 
 /// Reads of a space what was changed in the last so many minutes. The rows of all its issues are read as well where `are_all` says so, which is
 /// told whether Jira counts fewer issues than before; `were_read` is called once they are. Those that are `going` somewhere are read whether
-/// they were changed or not, with their ways. Beside the space, whether all rows were read.
+/// they were changed or not, with their ways and their history, and the space was read before at the time beside them. Beside the space, whether
+/// all rows were read.
 ///
 /// # Errors
 /// What Jira did not answer. What was changed is read by the next look then. After `Unread`, `kept` is not to be used any more.
@@ -478,7 +519,7 @@ pub async fn again(
     space: Id,
     kept: &mut Kept,
     how: (u64, impl FnOnce(bool) -> bool, impl FnOnce()),
-    going: &BTreeSet<String>,
+    going: (&BTreeSet<String>, Moment),
     (settled, at): (&Settled, Moment),
 ) -> Result<(SourceBoard, bool), Trouble> {
     let mut reads = reads(calls, space);

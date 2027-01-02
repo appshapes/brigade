@@ -28,6 +28,22 @@ impl Space {
             .await;
     }
 
+    /// Somebody writes a title and a text here over those that it has, and settles each of them where others stand beside it.
+    async fn says(&self, number: i64, title: &str, text: &str) {
+        let item = self.item(number).await;
+        let over = |name: &str, is: &str| {
+            let mut new = json!({"was": item[name].as_str().unwrap_or_default(), "is": is});
+            if let Some(beside) = item[format!("{name}_beside")].as_array() {
+                let all = beside.iter().map(|one| &one["version"]);
+                new["settles"] = all.chain([&item[format!("{name}_version")]]).cloned().collect();
+            }
+            new
+        };
+        let (title, text) = (over("title", title), over("description", text));
+        self.does(number, json!({"do": "edit", "title": title, "description": text}))
+            .await;
+    }
+
     async fn does(&self, number: i64, mut act: Value) {
         act["id"] = self.item(number).await["id"].clone();
         self.acts(act).await;
@@ -47,6 +63,13 @@ impl Space {
         let told = asked.iter().filter_map(|one| {
             let of = one.named();
             let path = of.split_once("/issue/")?.1.to_owned();
+            if of.starts_with("PUT") {
+                let fields = one.json()["fields"].as_object()?.clone();
+                return Some(format!(
+                    "{path} {}",
+                    fields.keys().cloned().collect::<Vec<_>>().join(" ")
+                ));
+            }
             let (issue, what) = path.split_once('/').filter(|_| of.starts_with("POST"))?;
             let step = one.json()["transition"]["id"].as_str().map(str::to_owned);
             Some(format!("{issue} {}", step.unwrap_or_else(|| what.to_owned())))
@@ -141,6 +164,97 @@ async fn what_is_done_here_is_done_there_once() {
         space.after(minutes).await;
     }
     assert_eq!((space.cursor().await, space.told().len()), (before, 4));
+}
+
+/// A title and a text that are written here are at Jira in Jira's form, each once, and what stands there by then is no news here. A text of
+/// which something did not come is not written over: it stays here, and the page says so.
+#[tokio::test]
+async fn a_title_and_a_text_go_there() {
+    let space = Space::writes("writes-texts").await;
+    let text = "## Rail\n\nUse **red**:\n\n- the left\n- the right\n\n`rail 7`";
+    for number in [4, 5] {
+        space.says(number, "Paint the rail", text).await;
+    }
+    space.looks().await;
+    assert_eq!(space.told(), ["1004104 summary", "1004105 description summary"]);
+    let there = space.at.fields(0, "QUAY-5");
+    assert_eq!(there["summary"], "Paint the rail");
+    assert_eq!(there["description"]["content"][0]["type"], "heading");
+    let (before, item, stays) = (space.cursor().await, space.item(5).await, space.stays().await);
+    assert_eq!(
+        (&item["title"], &item["description"]),
+        (&json!("Paint the rail"), &json!(text)),
+        "{item}"
+    );
+    assert_eq!(stays, json!([{"number": 4, "why": "not_whole", "field": "text"}]));
+    for minutes in [1, 5, 61] {
+        space.after(minutes).await;
+    }
+    assert_eq!((space.cursor().await, space.told().len()), (before, 2));
+}
+
+/// What somebody wrote at Jira in the moment before ours was taken there stands beside ours, and so does what both sides changed since the last
+/// look, of which nothing goes. What is settled here is settled there.
+#[tokio::test]
+async fn a_text_that_both_sides_changed_stands_twice_until_it_is_settled() {
+    let space = Space::writes("both-texts").await;
+    let of = |text: &str| {
+        let text = json!([{"type": "text", "text": text}]);
+        json!({"type": "doc", "version": 1, "content": [{"type": "paragraph", "content": text}]})
+    };
+    let stand = async || {
+        let item = space.item(5).await;
+        ["title", "title_beside", "description", "description_beside"].map(|name| match &item[name] {
+            Value::Array(beside) => beside
+                .iter()
+                .map(|one| one["text"].as_str().unwrap().to_owned())
+                .collect(),
+            one => one.as_str().unwrap_or_default().to_owned(),
+        })
+    };
+    let there = || {
+        let fields = space.at.fields(0, "QUAY-5");
+        (fields["summary"].clone(), fields["description"].clone())
+    };
+    let theirs = json!({"description": of("Use blue."), "summary": "The blue rail"});
+    space.at.with(|there| there.writes_before = Some(theirs));
+    space.says(5, "The red rail", "Use red.").await;
+    space.looks().await;
+    assert_eq!(
+        stand().await,
+        ["The blue rail", "The red rail", "Use blue.", "Use red."]
+    );
+    assert_eq!(there(), (json!("The red rail"), of("Use red.")));
+    space.says(5, "The rail", "Use both.").await;
+    space.looks().await;
+    assert_eq!(stand().await, ["The rail", "", "Use both.", ""]);
+    assert_eq!(
+        (there(), space.told().len()),
+        ((json!("The rail"), of("Use both.")), 2)
+    );
+
+    space.at.edit(0, "QUAY-5", |fields| {
+        (fields["summary"], fields["description"]) = (json!("Their rail"), of("Use theirs."));
+    });
+    space.says(5, "Our rail", "Use ours.").await;
+    for minutes in [1, 5, 61] {
+        space.after(minutes).await;
+    }
+    let mut both = stand().await;
+    both[..2].sort();
+    both[2..].sort();
+    assert_eq!(both, ["Our rail", "Their rail", "Use ours.", "Use theirs."]);
+    assert_eq!(
+        (there(), space.told().len()),
+        ((json!("Their rail"), of("Use theirs.")), 2)
+    );
+    space.says(5, "One rail", "Use one.").await;
+    space.looks().await;
+    assert_eq!(stand().await, ["One rail", "", "Use one.", ""]);
+    assert_eq!(
+        (there(), space.told().len()),
+        ((json!("One rail"), of("Use one.")), 3)
+    );
 }
 
 /// Where the files of a space come and changes go, no file goes: not one that is added here, not one that a comment shows, and one that came

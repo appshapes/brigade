@@ -1,7 +1,8 @@
 //! What Jira is asked of a space, and what of an answer says how the asking goes on.
 //!
 //! Each question names the space or the issues that it is about, and never all that the account can open. All of them only read, also
-//! those that have a body. None asks for the history: Jira keeps in it what a comment said that somebody deleted.
+//! those that have a body. The history is asked for by field, and never for the comments or the files: Jira keeps in it what a comment said
+//! that somebody deleted.
 
 use serde::Deserialize;
 use serde::de::IgnoredAny;
@@ -151,6 +152,17 @@ pub fn going(ids: &[Id]) -> Ask {
     post("/rest/api/3/issue/bulkfetch", &body)
 }
 
+/// Who changed what those issues say, and what they said before.
+#[must_use]
+pub fn history(ids: &[Id], next: Option<&str>) -> Ask {
+    let ids: Vec<String> = ids.iter().map(Id::to_string).collect();
+    let mut body = json!({"issueIdsOrKeys": ids, "fieldIds": super::history::OF, "maxResults": 1000});
+    if let Some(next) = next {
+        body["nextPageToken"] = next.into();
+    }
+    post("/rest/api/3/changelog/bulkfetch", &body)
+}
+
 /// The steps of one issue with what the form of each asks for, what the issue has of that by now, and what can be filled in on it as it is. Jira
 /// says the last of the fields alone that are asked for.
 #[must_use]
@@ -226,6 +238,7 @@ members!(Beats {
 members!(Insight { total = "totalIssueCount": usize, changed = "lastIssueUpdateTime": String });
 members!(Versions { values: Vec<IgnoredAny>, is_last = "isLast": bool });
 members!(Rows { issues: Vec<IgnoredAny>, next = "nextPageToken": Option<String>, is_last = "isLast": bool });
+members!(History { issues = "issueChangeLogs": Option<Vec<IgnoredAny>>, next = "nextPageToken": Option<String> });
 members!(Whole { issues: Vec<Of>, errors = "issueErrors": Vec<IgnoredAny> });
 members!(Of {
     id: String,
@@ -308,6 +321,13 @@ pub fn of_rows(text: &str) -> Option<(usize, Option<String>)> {
     Some((of.issues.len(), of.next.filter(|_| !of.is_last)))
 }
 
+/// What the next page of a history is asked for with.
+#[must_use]
+pub fn of_history(text: &str) -> Option<Option<String>> {
+    let of: History = serde_json::from_str(text).ok()?;
+    of.issues.map(|_| of.next)
+}
+
 /// The issues that came, and how many Jira says it cannot give now. Of one that is not there it says nothing.
 #[must_use]
 pub fn of_issues(text: &str) -> Option<(Vec<Came>, usize)> {
@@ -331,15 +351,15 @@ members!(In { id: String });
 members!(Stands { space = "project": In, level = "security": Option<serde::de::IgnoredAny> });
 members!(Step { has_form = "hasScreen": Option<bool> });
 
-/// The issues of which a step has a form, or can have one. With the form comes the whole text, so one that only some may read by now, or
-/// that is in another space, is not among them.
+/// The issues of which more may be asked, each with whether a step of it has a form, or can have one. With the form and with the history comes
+/// the whole text, so one that only some may read by now, or that is in another space, is not among them.
 #[must_use]
-pub fn of_going(text: &str, space: Id) -> Option<Vec<Id>> {
+pub fn of_going(text: &str, space: Id) -> Option<Vec<(Id, bool)>> {
     let of: Going = serde_json::from_str(text).ok()?;
     let is_ours = |one: &&Goes| one.fields.level.is_none() && one.fields.space.id.parse() == Ok(space);
-    let has_form = |one: &&Goes| one.steps.iter().any(|step| step.has_form != Some(false));
-    { of.issues.iter().filter(is_ours).filter(has_form) }
-        .map(|one| one.id.parse().ok())
+    let has_form = |one: &Goes| one.steps.iter().any(|step| step.has_form != Some(false));
+    { of.issues.iter().filter(is_ours) }
+        .map(|one| Some((one.id.parse().ok()?, has_form(one))))
         .collect()
 }
 
@@ -400,9 +420,9 @@ mod tests {
         assert_eq!(of_spaces("no answer of Jira's"), None);
     }
 
-    /// With a form comes the whole text. Jira can also leave out whether a step has one.
+    /// With a form and with the history comes the whole text. Jira can also leave out whether a step has a form.
     #[test]
-    fn a_form_is_asked_for_only_of_an_issue_that_everybody_may_read_here() {
+    fn more_is_asked_for_only_of_an_issue_that_everybody_may_read_here() {
         let one = |id: &str, space: &str, level: Value, step: Value| json!({"id": id, "fields": {"project": {"id": space}, "security": level}, "transitions": [step]});
         let (form, none) = (json!({"hasScreen": true}), Value::Null);
         let all = json!({"issues": [
@@ -415,7 +435,8 @@ mod tests {
             {"id": "7", "transitions": [form]},
             {"id": "8", "fields": {"project": {"id": "10001"}}},
         ]});
-        assert_eq!(of_going(&all.to_string(), 10_001), Some(vec![1, 3, 4]));
+        let is = [(1, true), (2, false), (3, true), (4, true), (8, false)];
+        assert_eq!(of_going(&all.to_string(), 10_001).as_deref(), Some(&is[..]));
     }
 
     #[test]

@@ -28,7 +28,7 @@ use crate::back::{
 pub use crate::follow::CLOCKS;
 use crate::right::KnownAs;
 use crate::source::{Label, SourceBoard};
-use crate::withheld::{clean, clean_under};
+use crate::withheld::{clean, has_password};
 
 /// How long after a request that was not answered the card can still come to be there, in seconds.
 pub const MADE_WITHIN: i64 = 60;
@@ -425,11 +425,7 @@ pub fn new_card(
     let is_too_long = |text: &str, most: usize| text.chars().count() > most;
     let stays = [
         (clean(&item.title).is_held, Stays::Password, Field::Title),
-        (
-            clean_under(&item.title, &ours).is_held,
-            Stays::Password,
-            Field::Text,
-        ),
+        (has_password(&item.title, &ours), Stays::Password, Field::Text),
         (
             is_too_long(&item.title, takes.title),
             Stays::TooLong,

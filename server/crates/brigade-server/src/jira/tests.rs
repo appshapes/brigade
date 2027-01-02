@@ -72,6 +72,7 @@ pub fn of_files(name: &str) -> SourceBoard {
         forms: &[],
         named: &named,
         now: None,
+        ..Answered::default()
     };
     read(&answered, ACCOUNT, &Settled::default(), read_at()).unwrap()
 }

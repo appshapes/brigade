@@ -603,16 +603,17 @@ fn what_would_take_something_away_there_stays_here() {
     assert!(way.both.card(4).text.contains("hunter2"));
 }
 
-/// What a tool takes is the tool's own. This one takes short titles, no comment, and no text over the one that it has.
+/// What a tool takes is the tool's own. This one takes short titles and no comment.
 #[test]
 fn a_tool_that_takes_less_gets_less() {
     let mut way = Ways::new();
     way.tool.takes = Takes {
         title: 11,
         comment: None,
-        is_text_ours_to_write: false,
         ..TRELLO.takes
     };
+    // Something in its text did not come, and would be gone there.
+    way.both.card(6).has_lost = true;
     way.both.sets(4, title("A short one"));
     way.both.sets(5, title("A longer one"));
     way.both.sets(

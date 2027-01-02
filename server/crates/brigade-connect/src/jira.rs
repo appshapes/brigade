@@ -16,6 +16,7 @@ use serde::Deserialize;
 use serde_json::Value;
 use serde_json::value::RawValue;
 
+use crate::back::Field as Of;
 use crate::releases::{OfOneKind, ReleasesHere};
 use crate::source::{
     Aside, Behind, Commenters, End, Given, Gone, GoneFiles, How, Is, Label, Line, Means, NotHere, Other,
@@ -39,6 +40,7 @@ pub mod asks;
 mod copied;
 pub mod differs;
 mod files;
+pub mod history;
 pub mod names;
 pub mod text;
 mod tree;
@@ -52,12 +54,10 @@ pub const JIRA: Tool = Tool {
     name: "Jira",
     takes: Takes {
         // The rest is work item 838.
-        fields: &[crate::back::Field::List, crate::back::Field::State],
+        fields: &[Of::Title, Of::Text, Of::List, Of::State],
         title: 255,
         text: 32_767,
         comment: Some(32_767),
-        // A text there has more in it than comes here, so each says for itself whether it came whole.
-        is_text_ours_to_write: false,
         people: Given::One,
         shows: |_, _, _| None,
         with_names: |_, text| text.to_owned(),
@@ -96,6 +96,10 @@ pub struct Answered<'a> {
     pub forms: &'a [&'a str],
     /// The comments of an issue with a file and a comment that only some may read, by its id, as [`asks::named_in`] has them.
     pub named: &'a [(&'a str, &'a str)],
+    /// Who changed what an issue says that something goes to, in pages.
+    pub history: &'a [&'a str],
+    /// When the space was read before, by our clock.
+    pub seen: Instant,
     /// What time it is there, where Jira said it.
     pub now: Option<Instant>,
 }
@@ -146,6 +150,7 @@ pub enum Part {
     Comments(usize),
     Forms(usize),
     Named(usize),
+    History(usize),
 }
 
 /// Which answer does not read as one of Jira's, and where in it.
@@ -1026,7 +1031,8 @@ impl Kept {
         }
         let space = &self.space;
         self.issues.retain(|_, issue| space.has(issue));
-        let (board, missing, again) = self.board(&said, (highest.unwrap_or_default(), hidden));
+        let (mut board, missing, again) = self.board(&said, (highest.unwrap_or_default(), hidden));
+        board.deeds = history::deeds(answered.history, account, answered.seen)?;
         for issue in missing {
             self.issues.remove(&issue);
         }

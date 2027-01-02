@@ -39,7 +39,6 @@ pub const TRELLO: Tool = Tool {
         text: MOST,
         comment: Some(MOST),
         // Its texts are the Markdown that comes here.
-        is_text_ours_to_write: true,
         people: Given::Several,
         shows: asks::shows,
         with_names: asks::with_names,

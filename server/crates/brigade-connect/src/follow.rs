@@ -1668,8 +1668,10 @@ impl<'a> Look<'a> {
             if step.set == Fields::default() {
                 continue;
             }
-            let (by, by_id) = step.by.map_or((String::new(), String::new()), |deed| {
-                (signed(&deed.by, self.source.tool), deed.by.id.clone())
+            // A tool can say when it was done and not who did it.
+            let by = step.by.map(|deed| &deed.by).filter(|by| !by.id.is_empty());
+            let (by, by_id) = by.map_or((String::new(), String::new()), |by| {
+                (signed(by, self.source.tool), by.id.clone())
             });
             let (at, more) = (at(&step), files.len());
             let id = format!("{}:{}", from.id, extent(item) + more);

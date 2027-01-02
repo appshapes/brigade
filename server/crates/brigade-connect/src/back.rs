@@ -30,7 +30,7 @@ use crate::follow::goes_on;
 use crate::made::Making;
 use crate::right::KnownAs;
 use crate::source::{Deed, Does, Label, SourceBoard, SourceCard, SourcePerson, Stands, To, Tool, Ways, When};
-use crate::withheld::{clean, clean_under};
+use crate::withheld::{clean, has_password};
 
 /// A field of a work item that goes there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -1018,7 +1018,7 @@ impl One<'_> {
             let text = text.goes(most);
             let why = match () {
                 () if text.chars().count() > most => Stays::TooLong,
-                () if clean_under(&item.title, &comment.text).is_held => Stays::Password,
+                () if has_password(&item.title, &comment.text) => Stays::Password,
                 () => {
                     notes.push((text, *mark));
                     continue;
@@ -1061,18 +1061,18 @@ impl One<'_> {
             }
             Field::Text => {
                 let ours = forms(&item.description, (item, self.back.tool, self.due.card));
-                let is_held = clean_under(&item.title, &ours.names).is_held;
+                let is_held = has_password(&item.title, &ours.names);
                 // One that went with the names alone does not go once more for its files, but for the one that the card was made with.
                 let is_more = { item.elsewhere.as_ref() }
                     .is_some_and(|from| shows_more(self.back, (item, from, self.due.card)));
-                let is_named = ours.names == self.card.text && !is_more;
-                let is_there = ours.shows == self.card.text || is_named;
+                let is = |ours: &str| ours == self.card.text || (takes.comes_back)(ours) == self.card.text;
+                let is_there = is(&ours.shows) || is(&ours.names) && !is_more;
                 let ours = if is_there {
                     self.card.text.clone()
                 } else {
                     ours.goes(takes.text)
                 };
-                let is_whole = description && takes.is_text_ours_to_write;
+                let is_whole = description && !self.card.has_lost;
                 set.text = text(&ours, &self.card.text, takes.text, is_whole, is_held)?;
             }
             Field::List if self.card.ways != Ways::Anywhere => {

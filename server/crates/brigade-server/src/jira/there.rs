@@ -233,6 +233,10 @@ impl Jira {
                 (space, kept, true)
             }
             Some(mut kept) => {
+                let seen = Moment {
+                    seconds: since.seconds + Self::OVERLAP,
+                    nanos: 0,
+                };
                 let since = Duration::from_secs(u64::try_from(at.seconds - since.seconds).unwrap_or(0));
                 // With the rows of all comes what was changed since those before, because the search can have been late with it.
                 let since = {
@@ -258,7 +262,8 @@ impl Jira {
                     What::Cards(cards, _) => cards,
                     _ => &BTreeSet::new(),
                 };
-                let read = reading::again(&self.calls, id, &mut kept, how, going, (&settled, at)).await;
+                let read =
+                    reading::again(&self.calls, id, &mut kept, how, (going, seen), (&settled, at)).await;
                 if let Err(trouble) = read
                     && trouble != Trouble::Unread
                 {

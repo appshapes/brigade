@@ -1,7 +1,7 @@
 //! What Jira is told to do: the changes of [`crate::back`] as its requests. Every text goes in the body: an address is written down by
 //! machines on the way.
 //!
-//! It takes the step of an issue and a comment. The rest is work item 838, and is never due until then
+//! It takes a title, a text, the step of an issue and a comment. The rest is work item 838, and is never due until then
 //! ([`crate::source::Takes::fields`]).
 
 use std::collections::BTreeSet;
@@ -21,11 +21,11 @@ use crate::withheld::clean;
 /// The longest that is handed on of what Jira says to a request that it did not take, in characters.
 const MOST_SAID: usize = 300;
 
-fn post(issue: &str, what: &str, body: &Value) -> Option<Write> {
+fn write(method: &'static str, issue: &str, what: &str, body: &Value) -> Option<Write> {
     let issue: Id = issue.parse().ok()?;
     Some(Write {
-        method: "POST",
-        path: format!("/rest/api/3/issue/{issue}/{what}"),
+        method,
+        path: format!("/rest/api/3/issue/{issue}{what}"),
         body: body.to_string(),
     })
 }
@@ -57,21 +57,38 @@ pub struct Asks;
 
 impl Requests for Asks {
     fn card(&mut self, goes: &Goes) -> Vec<Ask> {
+        let (mut fields, mut of) = (Map::new(), BTreeSet::new());
+        if let Some(title) = &goes.set.title {
+            fields.insert("summary".to_owned(), json!(title));
+            of.insert(Field::Title);
+        }
+        if let Some(text) = &goes.set.text {
+            fields.insert("description".to_owned(), tree(text));
+            of.insert(Field::Text);
+        }
+        let says = (!of.is_empty())
+            .then(|| write("PUT", &goes.card, "", &json!({"fields": fields})))
+            .flatten();
         // One step is where it stands and how, so both have gone with it or neither.
         let step = goes.set.way.as_ref().and_then(|way| {
             let body = json!({"transition": {"id": way}});
-            post(&goes.card, "transitions", &body)
+            write("POST", &goes.card, "/transitions", &body)
         });
-        let ask = step.map(|write| Ask {
-            of: BTreeSet::from([Field::List, Field::State]),
-            write,
-            needs: None,
-        });
-        ask.into_iter().collect()
+        let of_step = BTreeSet::from([Field::List, Field::State]);
+        [(of, says), (of_step, step)]
+            .into_iter()
+            .filter_map(|(of, write)| {
+                Some(Ask {
+                    of,
+                    write: write?,
+                    needs: None,
+                })
+            })
+            .collect()
     }
 
     fn comment(&self, card: &str, text: &str) -> Option<Write> {
-        post(card, "comment", &json!({"body": tree(text)}))
+        write("POST", card, "/comment", &json!({"body": tree(text)}))
     }
 
     fn makes(&mut self, _: &NewCard, _: Option<&str>) -> Option<Write> {

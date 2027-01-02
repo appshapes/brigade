@@ -74,9 +74,6 @@ pub struct Takes {
     pub text: usize,
     /// The longest comment; none where no comment goes there, and then none is due.
     pub comment: Option<usize>,
-    /// Whether a text there can be written over by ours. Where the tool's own form of a text has more in it than comes here, that would be
-    /// taken away.
-    pub is_text_ours_to_write: bool,
     pub people: Given,
     /// The address by which a text there shows a file that hangs on the same card: of the card, the file and the file's name.
     pub shows: fn(&str, &str, &str) -> Option<String>,
