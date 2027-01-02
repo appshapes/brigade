@@ -17,7 +17,7 @@ Jira differs from Trello in four things that matter here:
 
 ## Decision
 
-- **Each space has a yes of its own** (the owner's decision `754 079f0f71`), given in the app by an owner of the team, who reads first who reads it then and that Jira sends mail. A team that never says yes writes nothing in Jira.
+- **Each space has a yes of its own** (the owner's decision `754 079f0f71`), given in the app by an owner of the team, who reads first who reads it then and that Jira sends mail. A team that never says yes writes nothing in Jira. As for Trello, a pause and turning Jira off for the team have the yes wait: what is changed meanwhile goes once it goes on, unless an owner took the yes back first.
 - **The operator turns it on for the server first,** with `write_back` in the part `jira` of the app's file. Without it the page says what it said before, and a yes from a time when it was on is over, because what is changed meanwhile would go there later and nobody could see that coming. It is there so that no release offers the yes before the second half is built too (work item 838): an owner is to be asked once, for all of it. The setting goes away then.
 - **Four things go:** a move, an end, an opening again and a comment. Work that is opened again here goes back there once somebody puts it into a list for open work.
 - **A move is one step or none.** Jira is asked which steps lead on from where the issue stands. Where none leads to the status that is wanted, the move stays here, and the work item says why. Brigade never goes by way of a third status: each one on the way could mail people and start rules.
