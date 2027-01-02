@@ -23,6 +23,7 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 #### Fixed
 
 - **The keyboard's focus stays near where it was when its line goes** (work item 937). When you answer a question on Home, or somebody else does, the focus goes to the same line, or else to the next one, and it is seen where it is. A second press of Enter right after that opens nothing there. "Something new for you" takes you to the first line that came. On Home and on a project's page, when you close a work item whose line is gone meanwhile, the focus goes to the line that stood beside it. A screen reader says who answered a question that had your focus, or that it is gone.
+- **A second tab shows no unsent text any more after you sign out in the first and close it at once** (work item 968). 0.79.0 has this fault: when the first tab was closed in the moment the server had answered, the second said that you are signed out and still showed what you had written and not sent, until it was closed or loaded anew. At times the text stayed in the browser's storage as well, and was there again at your next sign-in. Now it goes in every tab and from the storage, wherever the first tab was stopped.
 
 ## [0.79.0] — 2027-01-02
 

@@ -9,6 +9,7 @@ import { isRenamed, settledBy } from "../core/texts.ts";
 import { isGoingUp, nameIn, onUploads } from "../core/files.ts";
 import { standing, wordsOf, type KeptAct } from "../core/kept.ts";
 import { isOut } from "../core/ask.ts";
+import { onGone } from "../core/leaving.ts";
 import { bareId, ofRequirement, onProject } from "../core/named.ts";
 import { RESUMED_FOR, Store, type Notice } from "../core/store.ts";
 import type { ToSay, Wait } from "../shapes.ts";
@@ -185,7 +186,9 @@ const letGo = (): void => {
 };
 const elsewhere = new BroadcastChannel("brigade-signed-out");
 // Somebody else who signs out takes nothing of this person's with them.
-elsewhere.onmessage = ({ data }) => data === writerNow() && letGo();
+const isOutNow = (id: string): void => void (id === writerNow() && letGo());
+elsewhere.onmessage = ({ data }) => isOutNow(data);
+onGone(isOutNow);
 
 /** Where the name of a project waits that was not added. */
 export const PROJECT_NAME = "project name";
