@@ -2695,7 +2695,20 @@ fn a_second_space_of_jira_comes_with_a_code_of_its_own() {
         has_their_code(&mut dana, &world, &jira, (1, "PIER", "Pier desk")),
         pier
     );
+    let had = dana.ok(&world, "board", json!({"team_ref": world.team}))["lists"].clone();
     let look = brings(&mut dana, &pier);
+    // A list of a name that the first one brought is that list.
+    let name_of = |list: &Value| text(list, "name").to_lowercase();
+    let one_here = |name: &str| had.as_array().unwrap().iter().find(|list| name_of(list) == name);
+    let lists = look["beside"]["lists"].as_array().unwrap();
+    let met = lists
+        .iter()
+        .filter_map(|list| Some((list, one_here(&name_of(list))?)));
+    let met: Vec<_> = met.collect();
+    assert!(!met.is_empty(), "{lists:?} on {had}");
+    for (list, here) in met {
+        assert_eq!((&list["to"], list.get("new")), (&here["key"], None), "{list}");
+    }
     assert!(
         look["beside"]["numbers_from"].as_i64().unwrap() > 10_000,
         "{}",

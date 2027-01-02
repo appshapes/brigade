@@ -330,12 +330,17 @@ for (const name of BROWSERS) describe(`the page Jira, in ${name}`, () => {
       await on.open("jira");
 
       // One that is here already is said so, and nothing is asked of Jira for it.
+      switches.jira = {};
       await its.getByRole("button", { name: "Bring another space…" }).click();
       const over = page.getByRole("dialog", { name: "Bring another Jira space here" });
+      await over.getByText("ferry-7Q2K", { exact: true }).waitFor();
       switches.jira = { key: "FERRY" };
       await over.getByRole("textbox").fill("ferry");
       await over.getByText("Ferry app is here already. Type the key of another space.").waitFor();
       assert.equal(await over.getByText(/^No code in /).count(), 0);
+      // The code and the address stay where they stood, and only the key is another.
+      await over.getByText("ferry-7Q2K", { exact: true }).waitFor();
+      await over.getByText("brigade-4k2m9x7qpd@serviceaccount.example", { exact: true }).waitFor();
       switches.jira = { code: "ferry-4M7X" };
       await over.getByRole("textbox").fill("PIER");
       await over.getByText("No code in PIER yet, seen 4 seconds ago.").waitFor();
@@ -344,6 +349,7 @@ for (const name of BROWSERS) describe(`the page Jira, in ${name}`, () => {
       await over.getByRole("button", { name: "See how it looks here: Pier desk" }).click();
       const look = page.locator(".look");
       await look.getByText("This space of strait-ferries.example comes onto the same board as Ferry app. It follows Jira after that: what changes there changes here. Nothing goes back to Pier desk unless you allow it later.", { exact: true }).waitFor();
+      await look.getByText("None of its lists is here yet. Each comes as a new one, unless you choose one that is here.").waitFor();
       await look.getByText(/is called that here too\. Each space counts from 1, so there can be FERRY-\d+ as well, and the key says which is which\.$/).waitFor();
       await page.getByRole("button", { name: "Bring it here" }).click();
       await until(() => switches.others?.length === 1, "it came");

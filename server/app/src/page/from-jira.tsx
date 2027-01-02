@@ -37,13 +37,15 @@ interface Seen {
   failed?: string;
   /** Whether the code is another than the one before it, which ended after its hour or with a restart of the server. */
   isNew?: boolean;
+  /** The code and the address that were told last: for a key that is here already neither is told, and both stay where they stand. */
+  told?: Pick<FromJiraAnswer, "account" | "code"> | undefined;
 }
 
 export function FromJira({ close, back }: { close: () => void; /** The one that is here and comes back. */ back?: Pick<BoardFollowed, "id" | "name" | "paused"> | undefined }) {
   const { store: { team_ref } } = useTeam();
   const { team_name } = useShown();
   const now = useNow();
-  const [{ answer, at, failed, isNew }, setSeen] = useState<Seen>({ at: 0 });
+  const [{ answer, at, failed, isNew, told }, setSeen] = useState<Seen>({ at: 0 });
   // What somebody typed here, and what of it is asked for. Until then the key is the server's.
   const [typed, setTyped] = useState<string>();
   const [key, setKey] = useState<string>();
@@ -67,7 +69,7 @@ export function FromJira({ close, back }: { close: () => void; /** The one that 
       const isOther = had.current !== undefined && had.current !== answer.code;
       if (answer.code) had.current = answer.code;
       wants.current = false;
-      setSeen(({ isNew }) => ({ answer, at: Date.now(), isNew: !!answer.code && (isOther || !!isNew) }));
+      setSeen(({ isNew, told }) => ({ answer, at: Date.now(), isNew: answer.here ? !!isNew : !!answer.code && (isOther || !!isNew), told: answer.here ? told : answer }));
     },
     (failed) => setSeen((was) => ({ ...was, failed })));
   const another = () => {
@@ -77,7 +79,8 @@ export function FromJira({ close, back }: { close: () => void; /** The one that 
     setKey(undefined);
     setMore((was) => was + 1);
   };
-  const { account, code, space } = answer ?? {};
+  const { space } = answer ?? {};
+  const { account, code } = told ?? {};
   const { team } = useWhere();
   const navigate = useNavigate();
   const take = (board: string) => {

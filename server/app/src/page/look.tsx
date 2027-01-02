@@ -537,7 +537,7 @@ function Beside({ failed, isAsking, isRead, isSent = false, bring, again, whole,
         {goTo.length > 0 && (
           <section>
             <h3 ref={goes} tabIndex={-1}>Where each list goes</h3>
-            {((whole && !isChoosing) || others.length > 0) && <p className="quiet small">Lists of one name are one here. For the others this is our guess.</p>}
+            {((whole && !isChoosing) || others.length > 0) && <p className="quiet small">{!whole && !isMatched(beside, {}) ? "None of its lists is here yet. Each comes as a new one, unless you choose one that is here." : "Lists of one name are one here. For the others this is our guess."}</p>}
             <ul className="who-is-who">{goTo.map((list) => <ListRow key={list.id} of={list} on={come.length > 1 ? boards.find(({ id }) => id === list.board)?.name : undefined} {...panel} />)}</ul>
           </section>
         )}
