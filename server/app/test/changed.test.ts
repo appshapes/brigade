@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { backWords, askedFor, byDay, changedWords, daysAgo, isDay } from "../src/core/changed.ts";
+import { backWords, outWords, askedFor, byDay, changedWords, daysAgo, isDay } from "../src/core/changed.ts";
 import { isBare, isOver, lineWords } from "../src/core/lines.ts";
 import { dayOf, labelOf } from "../src/core/project.ts";
 import type { Changed, DecisionLine, Project } from "../src/shapes.ts";
@@ -28,6 +28,10 @@ test("everything that can change is a sentence, and what this app does not know 
   assert.equal(says({ what: "slipped", item, release: next!.id }), "77 is not to go out in desktop 1.5 any more");
   assert.equal(says({ what: "published", release: out!.id }), "desktop 1.4 came out");
   assert.equal(says({ what: "not_out", release: next!.id }), "desktop 1.5 is not out any more");
+  assert.deepEqual([[5, 8], [1, 1], [5, 0], [1, 0], [0, 8], [0, 1], [0, 0]].map(([went, left]) => outWords({ went: went!, left: left! })), [
+    "5 work items went out with it, and 8 did not", "1 work item went out with it, and 1 did not", "5 work items went out with it", "1 work item went out with it",
+    "8 work items did not go out with it", "1 work item did not go out with it", "",
+  ]);
   assert.equal(says({ what: "ended", item: { ...item, key: "FERRY-77" } }), "FERRY-77 is done");
   assert.equal(says({ what: "broken", item, requirement }), `77 breaks ${first!.label}`);
   assert.equal(says({ what: "marked", is: "same", requirement }), `${first!.label} was said to be still so`);

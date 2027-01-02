@@ -366,8 +366,11 @@ pub(crate) fn turn(
         };
         let set = match all.iter().find(|one| one.id == from.id) {
             Some(one) => is_now(&then, release, (one, is), arrival),
-            // What went out in it went out. An epic that is merely missing has no open work.
+            // What went out in it went out. An epic that is merely missing has no open work. One that is out here and is known to come out no
+            // more was taken back there first, in the same look.
             None => ReleaseFields {
+                published: (!release.dropped && release.is_out() && board.releases_gone.contains(&from.id))
+                    .then(String::new),
                 dropped: (!release.dropped
                     && (board.releases_gone.contains(&from.id) || is == VERSION && !release.is_out()))
                 .then_some(true),

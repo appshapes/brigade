@@ -237,6 +237,8 @@ export interface Theirs {
   deleted?: true;
   /** It was there before the team followed the board there: no news to anybody. */
   old?: true;
+  /** Why work that nobody touched there has ended here or is back; `what` of the change says it in words. */
+  why?: "version" | "epic" | "days" | Unknown;
 }
 /** What the tool has a field of its own for: a text, or another work item there by its key and its link, with the words before it in `text`. */
 export interface AddedLine {
@@ -727,8 +729,10 @@ export interface ReleaseName {
   dropped?: boolean;
   /** That it is an epic of another tool: those have no order, and none of them is the next. */
   epic?: true;
-  /** That it is not out after all, in the board's answer alone: when that was said and by whom, what it had carried, and what of that came back `with_it`, with nothing else said of it then or since. */
+  /** That it is not out after all, in the board's answer alone: when that was said and by whom, what it had carried, and the work `with_it` that changed by this alone, then and since. */
   taken_back?: Pick<Changed, "at" | "by_id" | "session" | "theirs"> & { by?: string; had_carried?: ItemId[]; with_it?: ItemId[] };
+  /** That it came out in another tool, there too: how many work items went out with it and how many were to and did not, and those `with_it` that changed by this alone. */
+  came_out?: Pick<Changed, "at" | "by_id" | "session" | "theirs"> & { by?: string; went: number; left: number; with_it?: ItemId[] };
 }
 
 export interface Release extends ReleaseName {
