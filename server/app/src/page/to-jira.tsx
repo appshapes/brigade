@@ -1,5 +1,5 @@
 // Whether what is changed here and new work go to a space of Jira too, in trial (work items 837 and 838), and for an owner of the team how that begins
-// and ends. It is offered only on a server whose operator lets it.
+// and ends.
 
 import { useEffect, useRef, useState } from "react";
 import { ask, LOADS, sentence } from "../core/ask.ts";

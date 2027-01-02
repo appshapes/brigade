@@ -1457,7 +1457,7 @@ export interface BoardFollowed {
   /** The cards that were archived there before it came, or what was finished in a space by then, where it has any: how many of them are here, how many are not, and how many of those can come. */
   archived?: ArchivedCards;
   /** Of a space of Jira: the key of one of its issues, how many of them only some may read, and up to how many more Jira does not show. */
-  /** `ends`: what ends work there, where the operator lets an owner have changes go there. */
+  /** `ends`: the statuses that end work there, which an owner chooses from when they let changes go there. */
   space?: Pick<SpaceThere, "key" | "for_some" | "hidden"> & { ends?: EndsThere[]; /** What each of several people of one name there has of it here, by their id there. */ has?: SpaceLooked["has"]; /** How many of its work items were copies here before. */ copied?: number; copies?: CopiesWaiting };
   /** What is another here than there, the first hundred, and how many there are. */
   apart?: ApartFrom[];
