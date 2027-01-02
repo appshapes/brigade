@@ -267,8 +267,9 @@ impl Jira {
                     (its.rows, its.nth) = (Some(Instant::now()), its.nth + 1);
                 };
                 let how = (since.as_secs() / 60 + 1, are_all, were_read);
-                let going = (going.0, going.1, &of.others);
-                let read = reading::again(&self.calls, id, &mut kept, how, going, (&settled, at)).await;
+                let new = (&of.made, &of.others);
+                let read =
+                    reading::again(&self.calls, id, &mut kept, how, (going, new), (&settled, at)).await;
                 if let Err(trouble) = read
                     && trouble != Trouble::Unread
                 {

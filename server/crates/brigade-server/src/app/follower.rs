@@ -1275,6 +1275,10 @@ impl Follower {
         let work = &AtWork {
             releases: releases_here(with, work).await?,
             texts: self.at(with, work, |its| its.kept.went.texts.clone()),
+            made: self.at(with, work, |its| {
+                let known = { its.kept.went.making.values() }.filter(|one| !one.card.id.is_empty());
+                known.map(|one| (one.card.id.clone(), one.at)).collect()
+            }),
             ..work.clone()
         };
         let alone = with.trello.alone(work, &what).await;
