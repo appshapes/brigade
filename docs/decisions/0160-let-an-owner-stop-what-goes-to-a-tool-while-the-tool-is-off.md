@@ -1,4 +1,4 @@
-# 0157. Let an owner stop what goes to a tool while the tool is off
+# 0160. Let an owner stop what goes to a tool while the tool is off
 
 - **Status:** Accepted
 - **Date:** 2027-01-02

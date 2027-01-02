@@ -13,14 +13,17 @@
 //!
 //! In memory are the places of the changes and their hashes, and no content.
 
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::fs::{self, File, OpenOptions};
 use std::io::{BufRead, BufReader};
 use std::os::unix::fs::{FileExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use brigade_core::board::{CURSOR_HASH_DIGITS, Change, Mark, Pieces, cursor, read_cursor, refusal};
+use brigade_board::files::said_gone_for_good;
+use brigade_core::board::{
+    CURSOR_HASH_DIGITS, Change, Mark, NOT_YOURS, Pieces, cursor, read_cursor, refusal,
+};
 use brigade_core::hash::sha256_hex;
 use brigade_core::record::Event;
 use brigade_core::{Entry, Error, State, Timestamp, limits};
@@ -389,6 +392,9 @@ impl Boards {
     /// Holds a push against the team's board and says what it comes to. Nothing is changed by it: the changes
     /// that are new are the caller's to put in the log.
     ///
+    /// Of a member's push, `not_here` has the files that they may say are gone for good (ADR 0158); nobody has it for what the server
+    /// itself makes.
+    ///
     /// # Errors
     /// The failure to answer with: `rate_limited`, and `internal` when the board could not be read.
     pub fn push(
@@ -396,6 +402,7 @@ impl Boards {
         team_ref: &str,
         principal_ref: &str,
         changes: Vec<Change>,
+        not_here: Option<&BTreeSet<String>>,
         now: Timestamp,
     ) -> Result<Pushed, Error> {
         let board = self.held.get(team_ref);
@@ -416,6 +423,14 @@ impl Boards {
                 (Some(has), _) => (has.content == change.content, has.path.len() + has.content.len()),
                 (None, Some((_, place))) => (place.content == sha256_hex(&change.content), place.length),
                 (None, None) => {
+                    let mut said = not_here
+                        .map(|_| said_gone_for_good(&change.path, &change.content))
+                        .into_iter()
+                        .flatten();
+                    if said.any(|id| not_here.is_some_and(|ids| !ids.contains(&id))) {
+                        refused.push(json!({"path": change.path, "reason": NOT_YOURS}));
+                        continue;
+                    }
                     accepted.push(change.path.clone());
                     fresh_at.insert(change.path.clone(), fresh.len());
                     fresh.push(change);
@@ -573,28 +588,31 @@ pub mod tests {
         let most = limits::PUSHED_BYTES_PER_HOUR >> 20;
         for n in 0..most {
             let now = start.plus_seconds(n as i64 * 30);
-            assert_eq!(boards.push("t", "p", mebibyte(n), now).unwrap().fresh.len(), 1);
+            assert_eq!(
+                boards.push("t", "p", mebibyte(n), None, now).unwrap().fresh.len(),
+                1
+            );
         }
         let now = start.plus_seconds(3000);
-        let refused = boards.push("t", "p", mebibyte(most), now).err().unwrap();
+        let refused = boards.push("t", "p", mebibyte(most), None, now).err().unwrap();
         assert_eq!(refused.code, Code::RateLimited);
         assert_eq!(refused.details["reason"], "board_bytes");
         // Another principal has an hour of its own, and nothing new costs nothing.
-        assert!(boards.push("t", "q", mebibyte(most), now).is_ok());
+        assert!(boards.push("t", "q", mebibyte(most), None, now).is_ok());
         let nothing = vec![Change {
             path: "x".into(),
             content: "{}".into(),
         }];
-        assert!(boards.push("t", "p", nothing, now).is_ok());
+        assert!(boards.push("t", "p", nothing, None, now).is_ok());
         // At the time it is told, and not a second before, the push fits.
         let wait = i64::try_from(refused.retry_after_ms.unwrap()).unwrap();
         let at = now.plus_seconds(wait / 1000);
         assert!(
             boards
-                .push("t", "p", mebibyte(most), at.minus_seconds(1))
+                .push("t", "p", mebibyte(most), None, at.minus_seconds(1))
                 .is_err()
         );
-        assert!(boards.push("t", "p", mebibyte(most), at).is_ok());
+        assert!(boards.push("t", "p", mebibyte(most), None, at).is_ok());
     }
 
     /// A change that the disk changed while the server ran is handed to nobody, and what the member is told names no
@@ -621,7 +639,7 @@ pub mod tests {
         let now = Timestamp(1_800_000_000_000_000);
         for refused in [
             boards.changes("t", None, 2).err(),
-            boards.push("t", "p", vec![change(1, "{}")], now).err(),
+            boards.push("t", "p", vec![change(1, "{}")], None, now).err(),
         ] {
             let refused = refused.unwrap();
             assert_eq!(refused.code, Code::Internal);

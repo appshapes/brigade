@@ -959,7 +959,11 @@ impl Fold {
                     its.stays
                         .retain(|one| !(one.why.is_of_none() && has_one.contains(&one.number)));
                     its.stays.extend(self.is_silent((id, board), &its));
-                    is_here(&mut one, board, &its, &others);
+                    is_here(&mut one, &board.at_work(tool.key), &its, &others);
+                    // Nobody took it from Brigade there, and no code brings it back.
+                    if board.has_lost_its_way(tool.key) {
+                        one["cut"]["is"] = json!("way_lost");
+                    }
                     let goes = one.pointer_mut("/files/goes");
                     if let Some((goes, along)) = goes.zip(along.get(id.as_str())) {
                         goes["along"] = json!(along);

@@ -1009,6 +1009,30 @@ pub mod tests {
         pub data: Scratch,
     }
 
+    fn started(data: &std::path::Path) -> Client {
+        // The tests' own key, which stands here for everybody to read: a directory that a test leaves can be kept.
+        let key = data.join("record.key");
+        if !key.exists() {
+            let tests = b"brigade-stored-form-test-key-385";
+            let tests: String = tests.iter().map(|byte| format!("{byte:02x}")).collect();
+            std::fs::write(&key, tests + "\n").unwrap();
+            let alone = <std::fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(0o600);
+            std::fs::set_permissions(&key, alone).unwrap();
+        }
+        let settings = Settings {
+            data: data.to_path_buf(),
+            log: LogKind::File,
+            feed_control: String::new(),
+            feed_self: String::new(),
+            driver_dir: None,
+            snapshot_every: 2000,
+            feed_roll_bytes: 16 << 20,
+            app: Some("https://board.example.com".to_owned()),
+            keeps_files: false,
+        };
+        engine::start(settings).unwrap().client
+    }
+
     impl Rig {
         /// With a first work item, so that the board has its own lists.
         pub async fn new(name: &str) -> Self {
@@ -1017,21 +1041,30 @@ pub mod tests {
             rig
         }
 
+        /// A server that is started on a directory which one of these left, with the team there. Nobody pushes for a member. The owner signs
+        /// in anew, because how they were signed in then ends one day.
+        pub async fn on(data: Scratch, team_ref: String) -> Self {
+            let engine = started(&data);
+            let who = SignIn {
+                identity: Identity::new("google", DANA, DANA, "dana@example.com"),
+                browser: DANA.to_owned(),
+                ..SignIn::default()
+            };
+            engine.app(AppAsk::SignIn(Box::new(who))).await.unwrap();
+            Self {
+                engine,
+                folds: Arc::new(Folds::new("app")),
+                arrivals: Arc::default(),
+                team_ref,
+                owner: String::new(),
+                board: Board::default(),
+                data,
+            }
+        }
+
         async fn empty(name: &str) -> Self {
             let data = Scratch::new(&format!("arrivals-{name}"));
-            let engine = engine::start(Settings {
-                data: data.to_path_buf(),
-                log: LogKind::File,
-                feed_control: String::new(),
-                feed_self: String::new(),
-                driver_dir: None,
-                snapshot_every: 2000,
-                feed_roll_bytes: 16 << 20,
-                app: Some("https://board.example.com".to_owned()),
-                keeps_files: false,
-            })
-            .unwrap()
-            .client;
+            let engine = started(&data);
             let ask = async |owner: Option<String>, path: &str, body: Value| {
                 let body = Bytes::from(body.to_string());
                 engine.ask(owner, true, true, path, body).await.unwrap()

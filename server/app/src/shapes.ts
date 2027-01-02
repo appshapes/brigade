@@ -1448,8 +1448,8 @@ export interface BoardFollowed {
   paused?: { by: PersonId; since: Time };
   /** When it went on after it was paused. */
   went_on?: Time;
-  /** Why it is not read any more, and since when. */
-  cut?: { is: "taken_off" | "added_again" | "moved_away" | "moved_back" | "closed" | Unknown; since: Time };
+  /** Why it is not read any more, and since when. `way_lost`: the server lost how this space of Jira is to be read, and nobody knows since when. */
+  cut?: { is: "taken_off" | "added_again" | "moved_away" | "moved_back" | "closed" | "way_lost" | Unknown; since: Time };
   /** When it was in step again after it was behind, and how many cards had changed. */
   back?: { at: Time; cards: number };
   /** What stayed there, but for the archived cards. */

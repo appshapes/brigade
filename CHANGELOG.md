@@ -19,7 +19,7 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
   ([Its files](https://github.com/appshapes/brigade/blob/master/docs/team-admin/configure/features-in-trial.md#its-files)).
   If your team brought a service space (Jira Service Management) or a product discovery space with 0.78.0, let go of it on the page **Jira** after the server's update. From the update on nothing more comes from it, and it cannot be brought back. What came stays on your board
   ([A space from Jira](https://github.com/appshapes/brigade/blob/master/docs/team-admin/configure/features-in-trial.md#a-space-from-jira)).
-- **Project Owner:** nothing for the update. If you go back to 0.78.0 later: while it runs, a file that is deleted in Jira, or closed to some there, stays open here to the whole team, and the names of files that went before are shown again. The next update puts both right
+- **Project Owner:** nothing before the update. If you went back from 0.78.0 to 0.77.0 and waited for this release, you can update now, and put the part `jira` back into the app's file. Each team whose space comes from Jira then lets go of it once and brings it again. If you go back to 0.78.0 later: while it runs, a file that is deleted in Jira, or closed to some there, stays open here to the whole team, and the names of files that went before are shown again. The next update puts both right
   ([Update it](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#update-it)).
 
 ### Plugin
@@ -35,7 +35,8 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 
 - **The files of a space in Jira come too** (work item 840, [ADR 0155](docs/decisions/0155-delete-a-file-that-is-gone-in-jira-and-do-not-offer-it-back.md)), where a team has **Files** on. They stand on their work items a day after an owner saw the notice, or at once with **Bring them now**. A file that only some may read in Jira stays there, and so does one that a program or a closed account attached; the page and the work item say how many. When a file is deleted in Jira, or only some may read it now, it goes from here too and nobody can put it back: Brigade cannot tell which of the two it was. So do all files of a work item that is deleted there or that only some may read now
   ([Its files](docs/team-admin/configure/features-in-trial.md#its-files)). The files of finished work that has left the board's lists stay.
-- **An owner can stop sending changes to Trello while Trello is turned off for the team** (work item 911, [ADR 0157](docs/decisions/0157-let-an-owner-stop-what-goes-to-a-tool-while-the-tool-is-off.md)). What is changed here waits then, and goes once Trello is on again. The switch **Trello** on the page **People** now says so and names the boards, and **Stop sending changes…** there ends it: what waited stays here. Before, Trello had to be turned on first, and what waited could go in that moment
+- **Nobody but the server can mark a file that it has as gone for good** (work item 900, [ADR 0158](docs/decisions/0158-refuse-a-members-word-that-a-file-is-gone-for-good.md)). A change that says so by hand is refused while the server has the file, with the new reason `not_yours` in the answer to a push. While a team moves here, one about a file that has not come yet waits.
+- **An owner can stop sending changes to Trello while Trello is turned off for the team** (work item 911, [ADR 0160](docs/decisions/0160-let-an-owner-stop-what-goes-to-a-tool-while-the-tool-is-off.md)). What is changed here waits then, and goes once Trello is on again. The switch **Trello** on the page **People** now says so and names the boards, and **Stop sending changes…** there ends it: what waited stays here. Before, Trello had to be turned on first, and what waited could go in that moment
   ([Let changes go to Trello](docs/team-admin/configure/features-in-trial.md#let-changes-go-to-trello)).
 
 #### Changed
@@ -46,7 +47,10 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 #### Fixed
 
 - **What you type in a field the moment it appears stays there** (work item 827): the name of a list on the page Lists went back to the old one, and the words of a search left the box while the page's address kept them, when the first letters came before the page had quite finished.
+- **A list stays where it is when you press an arrow key right after scrolling** (work item 827), or close what you had opened in it, and so does a column of the board. On a machine that is slow to draw, it went back by the last step of the scroll.
 - **Only a software space or a business space of Jira can be brought** (work item 903). 0.78.0 also let an owner of a team bring a service space or a product discovery space, which are not meant to come. From a service space came its issues, also those that customers wrote, and the comments of people with an active account. Comments of customers, and those that Jira marks as internal, stayed there. Brigade now asks Jira for the two kinds only, so a space of another kind looks like one that is not there
+  ([A space from Jira](docs/team-admin/configure/features-in-trial.md#a-space-from-jira)).
+- **A space from Jira is not read once the server has lost how** (work item 895, [ADR 0157](docs/decisions/0157-do-not-read-a-space-of-jira-once-the-server-lost-how.md)). A server that went back to 0.77.0 and was updated again read it in another way than its owner chose, and the board changed by itself. Now everything stays as it is, and the page **Jira** tells the team's owner to let go of the space and bring it again
   ([A space from Jira](docs/team-admin/configure/features-in-trial.md#a-space-from-jira)).
 
 ## [0.78.0] — 2027-01-01

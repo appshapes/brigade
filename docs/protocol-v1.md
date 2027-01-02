@@ -978,7 +978,9 @@ Result (C-56):
 All four lists are always present. `accepted` has the paths that are new, durably stored; `known` those the backend has
 with the same content, so that a push made twice does no harm; `differs` the changes it has under a path with another
 content, each with the content it has, which the caller takes for its own; `refused` each path it does not take, with
-`reason` `path`, `not_json` or `too_long`. A path in none of the lists did not fit in the answer, and is pushed again. A
+`reason` `path`, `not_json`, `too_long` or `not_yours` (the change says of a file what the backend alone says). A reader takes a reason
+that it does not know as refused all the same. A path in none of the lists did not fit in the answer, or the
+backend cannot tell yet whether it takes the change; it is pushed again. A
 backend may bound what one principal pushes in an hour: over it the whole push is `rate_limited` with
 `details.reason = "board_bytes"`.
 

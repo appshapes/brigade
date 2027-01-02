@@ -259,9 +259,9 @@ They come where your team has **Files** on, under **In trial**, as **Jira** is. 
 **These stay in Jira,** and the page and the work item say how many:
 
 - a file that a program or a closed account attached;
-- a file that a comment names which only some may read. Jira does not say of a file who may read it, so Brigade goes by its name. Where two files of a work item have that name, both stay.
+- a file that a comment names which only some may read, when Brigade can read that comment. Jira does not say of a file who may read it, so Brigade goes by its name. Where two files of a work item have that name, both stay.
 
-There can also be files that Jira does not show to Brigade, and nobody here can count those. Jira does not say of a file whether it is harmful, and Brigade does not check it.
+Of a comment that Brigade cannot read it knows nothing. A file that was put into such a comment Jira does not show to Brigade, and nobody here can count it. **A file that was on the work item first, and that such a comment only names, comes:** everybody who can see the space in Jira can open it there too. Jira does not say of a file whether it is harmful, and Brigade does not check it.
 
 A new file comes some minutes after it was attached.
 
@@ -297,6 +297,8 @@ The page **Jira**, under **The team**, tells everybody in the team how many work
 **When somebody restricts a work item or a comment in Jira later,** nothing more of it comes, and a comment is taken off its work item here. The work item says that it is shown only to some people in Jira, or that it cannot be read there any more, and has the text that came until then. Finished work that has left the lists is not read again, so a comment on it stays here. **What came before cannot be taken back:** it is in the history, on the machine of every member.
 
 **When Brigade cannot open the space any more,** the page says so and since when, and not why, because Jira does not say it. Everything here stays as it is, and can be worked on. Nothing goes on by itself, also when Brigade can open the space again, because whoever closed it may have meant it. Press **Bring it back…**: the window shows how to let Brigade in, and a new code for the space. What changed there meanwhile comes then. Or let go of the space here.
+
+**When the page says that the space is not read any more,** whoever runs your server went back to an older version for a while, and the server lost how the space is read. Everything here stays as it is, and can be worked on. Press **Let go of it…**, and then bring the space again as at first, with a new code. Its work is recognised, and nothing comes twice. In the look you say once more where each list goes, and what is done and what is dropped in Jira.
 
 ## Who has it
 

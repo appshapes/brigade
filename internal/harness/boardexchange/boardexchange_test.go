@@ -287,6 +287,52 @@ func TestWhatTheServerLacksIsPushedOnce(t *testing.T) {
 	}
 }
 
+// TestAReasonOfTomorrowIsARefusal: a server of a later version may refuse a
+// change with a word that this build does not know. The rest of the push is
+// taken, the change is not pushed again before the next deep check, and the
+// log has the word.
+func TestAReasonOfTomorrowIsARefusal(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, 0)
+	for n := 1; n <= 3; n++ {
+		f.write(rel(n), content(n))
+	}
+	later := laterServer{f.server, rel(2)}
+	var said strings.Builder
+	x, err := Take(f.place, later, slog.New(slog.NewTextHandler(&said, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer x.Release()
+	f.check(x, true)
+	f.check(x, false)
+	f.check(x, false)
+	if want := [][]string{{rel(1), rel(3)}}; !slices.EqualFunc(f.server.pushes, want, slices.Equal) {
+		t.Fatalf("taken %v, want %v once", f.server.pushes, want)
+	}
+	if got := strings.Count(said.String(), "a_word_of_tomorrow"); got != 1 || !strings.Contains(said.String(), rel(2)) {
+		t.Fatalf("the word is in the log %d times, want once with its path:\n%s", got, said.String())
+	}
+}
+
+// A laterServer refuses one path with a word that nobody knows yet.
+type laterServer struct {
+	*server
+	path string
+}
+
+func (s laterServer) BoardPush(ctx context.Context, req *protocol.BoardPush) (*protocol.BoardPushResult, error) {
+	rest := slices.DeleteFunc(slices.Clone(req.Changes), func(c protocol.BoardChange) bool { return c.Path == s.path })
+	if len(rest) == len(req.Changes) {
+		return s.server.BoardPush(ctx, req)
+	}
+	res, err := s.server.BoardPush(ctx, &protocol.BoardPush{Changes: rest})
+	if err == nil {
+		res.Refused = append(res.Refused, protocol.BoardRefused{Path: s.path, Reason: "a_word_of_tomorrow"})
+	}
+	return res, err
+}
+
 func TestAPushKeepsToItsBounds(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, 0)
