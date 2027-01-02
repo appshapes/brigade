@@ -1,6 +1,6 @@
 # A team's Jira space on its Brigade Board, in step
 
-Status: **a plan, 2026-12-31**. Work item 817, under roadmap item 754. Nothing of it is built. At a made-up Jira the reading is tried, with a person's account and with the server's own. The writing as the server is not (section 12).
+Status: **built on `master`, 2027-01-02**, by the work items 833 to 840. The plan is of 2026-12-31 (work item 817, under roadmap item 754). Reading and writing are tried at a made-up Jira, with a person's account and with the server's own (section 12).
 
 A team that keeps its work in Jira gets the same work on its Brigade Board, and the two stay in step. This plan comes after [the Trello plan](trello-sync.md) and says **only what is
 different at Jira**. What it does not name is as at Trello. Where the Trello plan is older than a decision of the owner, this plan follows the decision.
@@ -344,7 +344,7 @@ Two things have to be there first: an id and secret with the rights to write, fr
 - **How it knows what its role allows:** `GET /mypermissions` for the space. That answer looks at the role alone. To an id that may only read it said that the account may edit [tried]. So the server asks both, its own rights first.
   Of the role it wants three at once: to comment, to move an issue and to edit it. A role that lacks one of them counts as one that may not write, so that an admin is asked for a role once and not twice. To ask for a right that Jira does not know is an error, 400 [tried].
   To assign somebody and to make an issue each have a right of their own, `ASSIGN_ISSUES` and `CREATE_ISSUES` [tried]. What the page says where one of those is missing is settled with step 9.
-- **The page says what Brigade may do there, and not which role it has.** Our account cannot read the names of the roles [tried]. By the rights that Jira tells us, "Viewer" may write comments and nothing else [tried]. Try 8b has to show that a refusal agrees.
+- **The page says what Brigade may do there, and not which role it has.** Our account cannot read the names of the roles [tried]. By the rights that Jira tells us, "Viewer" may write comments and nothing else [tried]. The server asks for these rights before it writes, so it meets no refusal of this kind.
 - **When it could write and cannot any more,** what changes at Jira still comes, and what is changed here waits. The page says which of the two is missing then as well.
 
 The same yes for each space, and the same rules: only what somebody changed here after the yes, and only what is another than Jira said last. The page of the yes says three things more:
@@ -674,7 +674,7 @@ Each is a work item that ends with something to look at. All of it is behind the
 
 One way is finished with step 6. From step 5 on each step has a stand-in for Jira on the machine's own address, and is tried at the made-up site as well.
 
-## 12. What a real Jira answered, and what is still to be tried
+## 12. What a real Jira answered, and what was not tried
 
 The tries run at a made-up Jira with made-up content alone. It is on a trial of the Standard plan that costs nothing, and goes to the Free plan by 2027-01-25. What needs roles or private spaces is tried before that day, because a Free site has neither.
 
@@ -731,19 +731,24 @@ The numbers 0.1 and "less than a second" are those of a site with some 50 issues
 | **The place** | 204, also behind itself and behind an issue of another space. Behind one that is not there: 400 | 6, 10.2 |
 | **The history by field** | `POST /changelog/bulkfetch` with the names of the fields has those alone, the newest first. Of a title it has the title from before, and of a description the older form of text | 10.2 |
 
-**Still to be tried:**
+**Tried on 2027-01-02,** as the server's own account, with an id that may write, when the second half of the way back ran on the development host (work item 838). Each change was read in Jira's own history afterwards:
 
-| | Try | How | It decides |
+| | Try | What came out | It is used in |
 | --- | --- | --- | --- |
-| 8b | **Refusals, second half** | with an id that may write, change the title of `PIER-2`, which "Viewer" may not. Compare the answer with the first half | 6 |
-| 8c | **Writing as the program** | with the same id: the edits of try 4, a rank, a file. See whose name stands there, who gets mail, and how a text looks after its way here and back | 2.3, 6 |
-| 12 | **The code, refused** | with an id that has more rights, and an account with no admin's role: change the name and the description of a space. Jira has to refuse both | 4.2 |
-| 13 | **A Free site** | ask for the rights of the server's account in each space once the made-up site is on the Free plan, after 2027-01-25. It keeps its permissions from the trial [read], so this shows a site that once was paid for, and not one that was always Free | 4.2 |
-| 10 | **A new id and secret** | give the same service account a second one, and look if it still has its role in `PIER`. That the rights of an id cannot be changed is known: Jira's page says so where it is made | 4.1, 6 |
+| 8c | **Writing as the program** | the account of the server stands there as the writer, of a new issue as of each change. A text with a heading, a link, a list and code stood there as it was written, and came back with no change of its own. A label, a place in a list and nobody in place of somebody arrived too. Brigade sends no file, so none was tried. What Jira mails was not seen | 2.3, 6 |
+| 10 | **A new id and secret** | the account has two: the first may read, the second may write. Both still get a pass, and each says that it is this account. The account has the roles that it had before, "Viewer" in `PIER` and the made-up one in `CREW` | 4.1, 6 |
+
+**Not tried, and not to be tried any more:**
+
+| | Try | Why |
+| --- | --- | --- |
+| 8b | **Refusals, second half**: change a title in `PIER`, which "Viewer" may not | the server asks for its rights in a space first, and sends nothing where one is lacking. So Brigade cannot bring this about. That it sends nothing is held by tests with the stand-in |
+| 12 | **The code, refused**: change the name or the description of a space with an account that is no admin | it takes an id that may manage spaces, and Brigade asks nobody for one |
+| 13 | **A Free site** | the made-up site is on the Free plan from 2027-01-25 on, and the development host stays in step with it. So it shows itself. This one keeps its permissions from the trial [read], so it shows a site that once was paid for, and not one that was always Free |
 
 Three things stay open, and nothing waits for them:
 
-- Can an account that is no admin wish for no mail? Try 8c shows it. Until then the plan takes that mail goes out.
+- What does Jira mail of our changes, and to whom? No session reads anybody's mail. The plan takes that mail goes out, and the pages say so.
 - Who may release a version without being an admin of the space? For us only the result counts.
 - Does our account see that a space is archived? Jira refused to archive one for an admin of the whole Jira, on the Standard plan: 403, "You cannot archive this project."
 
