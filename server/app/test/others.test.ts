@@ -1303,7 +1303,7 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await press(page);
     for (const tab of [page, second]) await tab.getByRole("heading", { name: "You are signed out" }).waitFor();
     await until(async () => !(await keeps(second, PRESS)), "all of it is done");
-    // Loaded anew, it does not know whose it was, and asks for nothing by itself.
+    // Loaded anew, it does not know whose it was. It goes on asking who is signed in, and finds the mark then.
     await second.reload();
     await second.getByRole("heading", { name: "You are signed out" }).waitFor();
     await page.evaluate((text) => {
