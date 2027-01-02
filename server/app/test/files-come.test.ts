@@ -163,7 +163,7 @@ test("the comments and the files that stay for one reason stand in one line", ()
     const { what, then } = forSome([...left], { for_some: 1, hidden: 3 }, files)!;
     return `${what} ${then}`;
   };
-  assert.equal(some({ noPerson: 0, forSome: 2 }), "3 comments, 2 files and up to 4 work items that only some may read stay in Jira. There can also be comments and files that Jira does not show to Brigade, and we cannot count those.");
-  assert.equal(some(), "3 comments and up to 4 work items that only some may read stay in Jira. There can also be comments that Jira does not show to Brigade, and we cannot count those.");
+  assert.equal(some({ noPerson: 0, forSome: 2 }), "3 comments, 2 files and up to 4 work items that only some may read stay in Jira. It can be fewer work items: for a while, Jira also counts those that were moved to another space. There can also be comments and files that Jira does not show to Brigade, and we cannot count those.");
+  assert.equal(some(), "3 comments and up to 4 work items that only some may read stay in Jira. It can be fewer work items: for a while, Jira also counts those that were moved to another space. There can also be comments that Jira does not show to Brigade, and we cannot count those.");
   assert.deepEqual(staying([{ why: "no_person", count: 2 }, { why: "for_some", count: 1 }, { why: "no_person", count: 3 }, { why: "harmful", count: 9 }]), { noPerson: 5, forSome: 1 });
 });
