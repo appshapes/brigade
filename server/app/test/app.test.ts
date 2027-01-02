@@ -5,7 +5,7 @@ import { describe, test } from "node:test";
 import type { Page, Request } from "playwright-core";
 import type { Act } from "../src/shapes.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
-import { card, chip, column, dialog, drag, panel, Session, stopsTheClock, until, waiting } from "./browser.ts";
+import { card, chip, column, dialog, drag, looked, panel, Session, stopsTheClock, until, waiting } from "./browser.ts";
 import { on, send } from "./chromium.ts";
 import { withEachLetters } from "./letters.ts";
 import { hasEnded } from "../src/core/view.ts";
@@ -1092,6 +1092,7 @@ describe("the shell", () => {
     const part = (name: string) => page.getByRole("region", { name });
     const count = async () => Number(/\d+/.exec(await part("Your work").locator("h2").innerText())![0]);
     const before = await count();
+    await looked(page);
     await on.open();
     const you = on.board().people[0]!.id;
     const [mine, other] = [on.some(({ assignee_id }) => assignee_id === you), on.some(({ assignee_id, assignee, list }) => list === "todo" && !!assignee && assignee_id !== you)];
@@ -1116,6 +1117,7 @@ describe("the shell", () => {
     const page = await on.open("home");
     const part = (name: string) => page.getByRole("region", { name });
     await part("Your work").waitFor();
+    await looked(page);
     await on.open();
     const you = on.board().people[0]!;
     const open = [...on.board().held.values()].map(({ whole }) => whole).filter(({ state, kind, list }) => !hasEnded({ state }) && !kind && list !== "done");
